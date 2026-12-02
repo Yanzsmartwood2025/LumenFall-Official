@@ -27,16 +27,16 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const CHARACTER_SPRITE_HEIGHT = 4.2;
 
         const assetUrls = {
-            runningSprite: 'assets/sprites/Joziel/Movimiento/Correr-1.png',
-            runningBackSprite: 'assets/sprites/Joziel/Movimiento-B/Movimiento-B-1.png',
+            runningSprite: 'assets/sprites/aligned/joziel-run-right.webp',
+            runningBackSprite: 'assets/sprites/aligned/joziel-run-left.webp',
             runningShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Sombra-correr_128.jpg',
-            idleSprite: 'assets/sprites/Joziel/Movimiento/Joziel_Idle_V2.png',
-            idleBackSprite: 'assets/sprites/Joziel/Movimiento/Joziel_Idle_V2.png',
+            idleSprite: 'assets/sprites/aligned/joziel-idle-right.webp',
+            idleBackSprite: 'assets/sprites/aligned/joziel-idle-left.webp',
             idleShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Idle-sombra_128.jpg',
-            attackSprite: 'assets/sprites/Joziel/Movimiento/disparo-derecha-1.png',
-            attackBackSprite: 'assets/sprites/Joziel/Movimiento/disparo-izquierda-1.png',
-            jumpSprite: 'assets/sprites/Joziel/Movimiento/saltar.png',
-            jumpBackSprite: 'assets/sprites/Joziel/Movimiento-B/saltar-b.png',
+            attackSprite: 'assets/sprites/aligned/joziel-shoot-right.webp',
+            attackBackSprite: 'assets/sprites/aligned/joziel-shoot-left.webp',
+            jumpSprite: 'assets/sprites/aligned/joziel-jump-right.webp',
+            jumpBackSprite: 'assets/sprites/aligned/joziel-jump-left.webp',
             sparkParticle: 'assets/textures/vfx/chispa.jpg',
             wallTexture: 'assets/sprites/Ambiente/pared-calabozo.png',
             doorTexture: 'assets/sprites/Ambiente/puerta-calabozo.png',
@@ -53,7 +53,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             dustParticle: 'assets/textures/vfx/Polvo.png',
             projectileSprite: 'assets/sprites/VFX/VFX_Projectile_BluePlasma_Sheet.png',
             chargingAura: 'assets/sprites/VFX/VFX_Cast_Aura_Cylinder_Loop.png',
-            chargingSprite: 'assets/sprites/Joziel/Movimiento/carga-de-energia-1.png',
+            chargingSprite: 'assets/sprites/aligned/joziel-charge.webp',
             blueFire: 'assets/textures/vfx/fuego-antorcha.jpg',
             healthEssence: 'assets/sprites/Items/Drops/Health/health_essence.png',
             energyEssence: 'assets/sprites/Items/Drops/Energy/energy_essence.png',
@@ -85,8 +85,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             };
         }
 
-        const totalRunningFrames = 9;
-        const totalIdleFrames = 5;
         const totalIdleBackFrames = 6;
         const totalAttackFrames = 6;
         const totalAttackBackFrames = 6;
@@ -142,7 +140,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function getAudioBusForName(name) {
-            if (name === 'ambiente' || name === 'door_i_wind') return ambienceAudioBus;
+            if (name === 'ambiente' || name === 'door_i_wind' || name === 'door_i_bat') return ambienceAudioBus;
             if (name.startsWith('enemy1_')) return enemyAudioBus;
             if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('thunder_')) {
                 return worldAudioBus;
@@ -1828,6 +1826,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['pasos', 'assets/audio/characters/joziel/pasos-joziel.mp3'],
             ['ambiente', 'assets/audio/ambience/dungeons/calabozo_de_piedra.mp3'],
             ['puerta', 'assets/audio/puerta-calabozo.mp3'],
+            ['door_i_bat', 'assets/audio/ambience/door-i-bat.mp3'],
             ['door_i_wind', 'assets/audio/ambience/door-i-wind.mp3'],
             ['door_i_moan_0', 'assets/audio/ambience/door-i-moan-0.mp3'],
             ['door_i_moan_1', 'assets/audio/ambience/door-i-moan-1.mp3'],
@@ -1986,6 +1985,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             isPaused = true;
             stopAudio('ambiente');
             stopAudio('door_i_wind');
+            stopAudio('door_i_bat');
             stopAudio('pasos');
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
@@ -2580,10 +2580,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
              constructor() {
                 this.runningTexture = textureLoader.load(assetUrls.runningSprite);
                 this.runningBackTexture = textureLoader.load(assetUrls.runningBackSprite);
-                this.runningShadowTexture = textureLoader.load(assetUrls.runningShadowSprite);
                 this.idleTexture = textureLoader.load(assetUrls.idleSprite);
                 this.idleBackTexture = textureLoader.load(assetUrls.idleBackSprite);
-                this.idleShadowTexture = textureLoader.load(assetUrls.idleShadowSprite);
                 this.attackTexture = textureLoader.load(assetUrls.attackSprite);
                 this.attackBackTexture = textureLoader.load(assetUrls.attackBackSprite);
                 this.jumpTexture = textureLoader.load(assetUrls.jumpSprite);
@@ -2603,14 +2601,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // 2. Run (Left): 8x2 Grid (1006x364)
                 this.runningBackTexture.repeat.set(0.125, 0.5);
 
-                // Shadows (Legacy _128 format usually) - assuming they match main sprite logic or handle separately
-                this.runningShadowTexture.repeat.set(0.125, 0.5);
-
-                // 3. Idle (Frontal): 6x2 Grid (11 frames: 6 top, 5 bottom)
-                this.idleTexture.repeat.set(1/6, 0.5);
-                this.idleBackTexture.repeat.set(1/6, 0.5); // Same asset
-
-                this.idleShadowTexture.repeat.set(1 / totalIdleFrames, 1); // Legacy shadow?
+                // Both idle sheets use horizontal strips with authored facing.
+                this.idleTexture.repeat.set(1/5, 1);
+                this.idleBackTexture.repeat.set(1/6, 1);
 
                 // 5. Jump (Right): 3x2 Grid (664x1014)
                 this.jumpTexture.repeat.set(1/3, 0.5);
@@ -2627,34 +2620,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // 9. Charging: 4x4 Grid
                 this.chargingTexture.repeat.set(0.25, 0.25);
 
-                // RUN FRAMEMAPS (GRID 8x2)
-                // Convention: Top Row (y=0.5) is frames 0-7, Bottom (y=0) is frame 8+
-                this.runningFrameMap = [];
-                for (let i = 0; i < 8; i++) {
-                    this.runningFrameMap.push({ x: i * 0.125, y: 0.5 });
-                }
-                this.runningFrameMap.push({ x: 0, y: 0 }); // Frame 8
-
-                this.runningBackFrameMap = [];
-                for (let i = 0; i < 8; i++) {
-                    this.runningBackFrameMap.push({ x: i * 0.125, y: 0.5 });
-                }
-                for (let i = 0; i < 3; i++) {
-                    this.runningBackFrameMap.push({ x: i * 0.125, y: 0 }); // Frames 8,9,10
-                }
-
-                this.jumpFrameMap = [];
-                for (let i = 0; i < 3; i++) this.jumpFrameMap.push({ x: i * (1/3), y: 0.5 });
-                for (let i = 0; i < 3; i++) this.jumpFrameMap.push({ x: i * (1/3), y: 0.0 });
-
-
                 const playerHeight = CHARACTER_SPRITE_HEIGHT;
                 const playerWidth = CHARACTER_SPRITE_WIDTH;
 
                 const playerGeometry = new THREE.PlaneGeometry(playerWidth, playerHeight);
                 // El borde inferior del plano es el pivote: escalar o cambiar de
                 // animación nunca puede desplazar los pies fuera del carril.
-                playerGeometry.translate(0, playerHeight / 2, 0);
+                playerGeometry.translate(0, playerHeight / 2 - GAMEPLAY_LANE_FOOT_Y / PLAYER_SCALE, 0);
 
                 const playerMaterial = new THREE.MeshBasicMaterial({
                     map: this.runningTexture,
@@ -2674,25 +2646,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.renderOrder = 10;
                 scene.add(this.mesh);
 
-                const glowMaterial = new THREE.MeshBasicMaterial({
-                    map: null,
-                    color: 0x00FFFF,
-                    transparent: true,
-                    blending: THREE.AdditiveBlending,
-                    side: THREE.DoubleSide,
-                    depthWrite: false
-                });
-
-                this.glowMesh = new THREE.Mesh(playerGeometry, glowMaterial);
-                this.glowMesh.position.set(0, 0, 0.05);
-                this.glowMesh.frustumCulled = false;
-                this.mesh.add(this.glowMesh);
-
                 this.playerLight = new THREE.PointLight(0x00FFFF, 1.2, 12);
                 scene.add(this.playerLight);
 
                 this.floorLight = new THREE.PointLight(0x00FFFF, 2.0, 15);
-        this.floorLight.position.set(0, 0.1, 0); // Relative to feet (0)
+        this.floorLight.position.set(0, 0.1, 0);
                 this.mesh.add(this.floorLight);
 
                 // Additive Flash Overlay
@@ -2811,7 +2769,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.soulChargesDisplay = document.getElementById('soul-charges-count');
 
                 // NEW: Idle Sequence Logic
-                this.idleSequence = [0, 1, 2, 1, 2, 1, 2, 3];
+                this.idleSequence = [1, 2, 3, 4, 3, 2];
                 this.currentSequenceIndex = 0;
             }
 
@@ -3110,7 +3068,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 if (isMoving) {
                     this.velocity.x = moveSpeed * joyX;
-                    this.isFacingLeft = joyX < 0;
+                    if (this.currentState !== 'shooting') this.isFacingLeft = joyX < 0;
                 } else {
                     this.velocity.x *= 0.9;
                 }
@@ -3218,37 +3176,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
                 this.mesh.position.x = Math.max(this.minPlayerX, Math.min(this.maxPlayerX, this.mesh.position.x));
 
-                const isMovementState = ['idle', 'running', 'jumping', 'landing', 'charging'].includes(this.currentState);
-                if (isMovementState) {
-                     this.mesh.rotation.y = 0;
-                } else {
-                     // Charging and Shooting flip with rotation
-                     // EXCEPTION: Left Shooting uses a pre-drawn left sprite, so DO NOT rotate (mirror) it.
-                     if (this.currentState === 'shooting' && this.isFacingLeft) {
-                         this.mesh.rotation.y = 0;
-                     } else {
-                         this.mesh.rotation.y = this.isFacingLeft ? Math.PI : 0;
-                     }
-                }
-
-                // FORCE NO MIRROR FOR NEW IDLE
-                if (this.currentState === 'idle') {
-                    this.mesh.rotation.y = 0;
-                    this.idleTimer += Math.min(deltaTime, 0.1); // Cap to prevent lag spikes triggering anim
-                    this.idleAnimTimer += deltaTime;
-                } else {
-                    this.idleAnimTimer = 0;
-                }
+                // Directional sprites are already authored for the corresponding side.
+                this.mesh.rotation.y = 0;
 
                 cameraDirector.update(deltaTime, this);
                 this.playerLight.position.set(this.mesh.position.x, this.mesh.position.y + 1, this.mesh.position.z + 2);
-
-            if (this.currentState !== previousState && this.currentState !== 'charging') this.currentFrame = -1;
-            if (this.currentState !== 'idle') {
-                this.idleTimer = 0;
-                this.idleAnimTimer = 0;
-                this.isPlayingSpecialIdle = false;
-            }
 
             // Update Suction Particles
             this.updateSuctionParticles(deltaTime);
@@ -3277,320 +3209,94 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
             // -------------------------
 
-                let currentAnimSpeed = animationSpeed;
-                if (this.currentState === 'idle') {
-                    // Frame 0: Pause for 3 seconds (breathing)
-                    // Others: 2 seconds
-                    if (this.currentFrame === 0) {
-                        currentAnimSpeed = 3000;
-                    } else {
-                        currentAnimSpeed = 2000;
-                    }
-                }
-                if ((this.currentState === 'jumping' || this.currentState === 'landing') && this.isFacingLeft) {
-                    currentAnimSpeed = 60;
-                }
+                const currentAnimSpeed = this.currentState === 'idle' ? 180
+                    : this.currentState === 'jumping' || this.currentState === 'landing' ? 70
+                    : this.currentState === 'shooting' ? 55 : animationSpeed;
 
                 const stateChanged = this.currentState !== previousState;
-                const directionChanged = (this.currentState === 'running' || this.currentState === 'jumping' || this.currentState === 'landing' || this.currentState === 'idle') && this.isFacingLeft !== wasFacingLeft;
-                if (stateChanged || directionChanged) {
-                     this.hasPlayedIdleIntro = false;
-                }
-
-                // Stable sprite envelope: every animation keeps exactly the same
-                // world-space dimensions. Running, jumping, landing and shooting
-                // may swap textures/UVs, but they never resize Joziel's mesh.
-                if (
-                    this.mesh.scale.x !== PLAYER_SCALE ||
-                    this.mesh.scale.y !== PLAYER_SCALE ||
-                    this.mesh.scale.z !== 1
-                ) {
-                    this.mesh.scale.set(PLAYER_SCALE, PLAYER_SCALE, 1);
-                }
-
-
-                if (stateChanged || directionChanged) {
+                const directionChanged = this.isFacingLeft !== wasFacingLeft;
+                if (stateChanged || (directionChanged && this.currentState !== 'charging')) {
                     this.currentFrame = -1;
                     this.lastFrameTime = 0;
-                    if (this.currentState === 'running' && this.isFacingLeft && wasFacingLeft) {
-                        this.currentFrame = 2;
-                    }
+                    this.currentSequenceIndex = -1;
                 }
 
-                if (Date.now() - this.lastFrameTime > currentAnimSpeed) {
-                    this.lastFrameTime = Date.now();
-                    let totalFrames, currentTexture, shadowTexture;
-                    let isGridSprite = false;
-                    let isJumpSprite = false;
-                    let isIdleSprite = false;
-                    let isManualUV = false;
+                const now = Date.now();
+                if (now - this.lastFrameTime < currentAnimSpeed && this.currentFrame >= 0) return;
+                this.lastFrameTime = now;
+                const left = this.isFacingLeft;
+                let texture;
+                let cols;
+                let rows = 1;
+                let finished = false;
 
-                    switch (this.currentState) {
-                        case 'shooting':
-                            if (this.isFacingLeft) {
-                                // Specific Left-Side Attack (Strip 6 frames)
-                                currentTexture = this.attackBackTexture;
-                                shadowTexture = null;
-                                isGridSprite = false;
-                                isManualUV = false; // It's a strip now!
-                                totalFrames = 6;
-                                currentAnimSpeed = 40;
-
-                                if (this.currentFrame < 5) {
-                                    this.currentFrame++;
-                                } else {
-                                    this.currentState = 'idle';
-                                }
-                            } else {
-                                // Right-Side Attack (Grid 4x2)
-                                currentTexture = this.attackTexture;
-                                shadowTexture = null;
-                                isGridSprite = false;
-                                isManualUV = true;
-                                currentAnimSpeed = 40;
-
-                                if (this.currentFrame < 7) {
-                                    this.currentFrame++;
-                                } else {
-                                    this.currentState = 'idle';
-                                }
-
-                                const sFrame = this.currentFrame;
-                                const sCol = sFrame % 4;
-                                const sRow = Math.floor(sFrame / 4);
-                                currentTexture.offset.x = sCol * 0.25;
-                                currentTexture.offset.y = (1 - sRow) * 0.5;
-                            }
-                            break;
-                    case 'charging':
-                        // Use Charging Animation
-                        currentTexture = this.chargingTexture;
-                        shadowTexture = null;
-                        isGridSprite = false;
-                        isManualUV = true;
-                        currentAnimSpeed = 80; // Standard speed
-
-                        // Advance Frame
-                        this.currentFrame++;
-
-                        // State Logic Frame-Based
-                        if (this.chargingState === 'start') {
-                            // Frames 0-3
-                            if (this.currentFrame > 3) {
-                                this.chargingState = 'loop';
-                                this.currentFrame = 4;
-                            }
-                        } else if (this.chargingState === 'loop') {
-                            // Frames 4-11
-                            if (this.currentFrame > 11) {
-                                this.currentFrame = 4;
-                            }
-                        } else if (this.chargingState === 'end') {
-                            // Frames 12-15
-                            if (this.currentFrame > 15) {
-                                this.chargingState = 'none';
-                                this.currentState = 'idle';
-                                this.idleTexture.repeat.set(1/6, 0.5);
-                                this.currentSequenceIndex = 0;
-                                this.currentFrame = this.idleSequence[0];
-                            }
-                        }
-
-                        // UV Mapping for 4x4 Grid
-                        const cFrame = this.currentFrame;
-                        const cCol = cFrame % 4;
-                        const cRow = Math.floor(cFrame / 4);
-
-                        // Row 0 is Top (v=0.75), Row 3 is Bottom (v=0.0)
-                        currentTexture.offset.x = cCol * 0.25;
-                        currentTexture.offset.y = (3 - cRow) * 0.25;
+                switch (this.currentState) {
+                    case 'running': {
+                        texture = left ? this.runningBackTexture : this.runningTexture;
+                        cols = 8;
+                        rows = 2;
+                        const first = left ? 4 : 2;
+                        const last = left ? 10 : 8;
+                        this.currentFrame = this.currentFrame < first || this.currentFrame >= last
+                            ? first : this.currentFrame + 1;
                         break;
-
-                        case 'running':
-                            if (this.isFacingLeft) {
-                                totalFrames = 11;
-                                currentTexture = this.runningBackTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                this.currentFrame++;
-                                if (this.currentFrame >= totalFrames) {
-                                    this.currentFrame = 5;
-                                }
-                                isGridSprite = true;
-                            } else {
-                                [totalFrames, currentTexture, shadowTexture] = [totalRunningFrames, this.runningTexture, this.runningShadowTexture];
-                                this.currentFrame++;
-                                if (this.currentFrame >= totalFrames) {
-                                    this.currentFrame = 2;
-                                }
-                                isGridSprite = true;
-                            }
-                            break;
-                        case 'jumping':
-                             if (this.isFacingLeft) {
-                                // Left Jump: Strip 8 frames
-                                currentTexture = this.jumpBackTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                if (this.velocity.y > 0) {
-                                    if (this.currentFrame === -1) this.currentFrame = 7;
-                                    else this.currentFrame--;
-                                    if (this.currentFrame === 5) this.currentFrame = 4;
-                                    if (this.currentFrame < 4) this.currentFrame = 4;
-                                } else {
-                                    this.currentFrame = 5;
-                                }
-                             } else {
-                                // Right Jump: Grid 3x2
-                                currentTexture = this.jumpTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                isJumpSprite = true;
-                                if (this.currentFrame === -1) {
-                                    this.currentFrame = 0;
-                                } else if (this.currentFrame === 0) {
-                                     this.currentFrame = 2;
-                                } else if (this.velocity.y > 0) {
-                                     this.currentFrame = 2;
-                                } else {
-                                     this.currentFrame = 1;
-                                }
-                             }
-                             break;
-                        case 'landing':
-                            if (this.isFacingLeft) {
-                                currentTexture = this.jumpBackTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                if (this.currentFrame === -1 || this.currentFrame > 1) this.currentFrame = 1;
-                                else this.currentFrame--;
-                                if (this.currentFrame < 0) {
-                                    this.currentState = 'idle';
-                                    this.currentFrame = 0;
-                                }
-                            } else {
-                                currentTexture = this.jumpTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                isJumpSprite = true;
-                                if (this.currentFrame === -1 || this.currentFrame < 3) this.currentFrame = 3;
-                                else this.currentFrame++;
-                                if (this.currentFrame > 5) {
-                                    this.currentState = 'idle';
-                                    this.currentFrame = 0;
-                                }
-                            }
-                            break;
-                        case 'idle':
-                            // Unified Frontal Idle System (6 cols x 2 rows = 11 frames)
-                            // Row 0: 6 frames, Row 1: 5 frames
-                            [totalFrames, currentTexture, shadowTexture] = [11, this.idleTexture, null];
-
-                            this.idleTexture.repeat.set(1/6, 0.5);
-                            this.idleTexture.magFilter = THREE.NearestFilter;
-                            this.idleTexture.minFilter = THREE.NearestFilter;
-
-                            isIdleSprite = true;
-
-                            // Sequence: 0 -> 1 -> 2 -> 1 -> 2 -> 1 -> 2 -> 3 -> 0...
-                            if (typeof this.currentSequenceIndex !== 'number' || isNaN(this.currentSequenceIndex)) {
-                                this.currentSequenceIndex = 0;
-                            } else {
-                                this.currentSequenceIndex = (this.currentSequenceIndex + 1) % this.idleSequence.length;
-                            }
-                            this.currentFrame = this.idleSequence[this.currentSequenceIndex];
-                            break;
-                        default:
-                            [totalFrames, currentTexture, shadowTexture] = [totalIdleFrames, this.idleTexture, this.idleShadowTexture];
-                            this.currentFrame = 0;
-                            isIdleSprite = true;
-                            break;
                     }
-
-                    if (this.mesh.material !== this.standardMaterial) {
-                        this.mesh.material = this.standardMaterial;
-                    }
-
-                    if (currentTexture) {
-                        if (this.mesh.material === this.standardMaterial) {
-                            this.mesh.material.map = currentTexture;
-                        }
-
-                        // Sync Flash Mesh
-                        if (this.flashMesh.visible) {
-                            this.flashMesh.material.map = currentTexture;
-                            this.flashMesh.material.map.repeat.copy(currentTexture.repeat);
-                            this.flashMesh.material.map.offset.copy(currentTexture.offset);
-                            this.flashMesh.scale.x = 1; // Always 1 as parent handles facing
-                        }
-
-                        if (isGridSprite) {
-                            let frameMap = this.runningFrameMap;
-                            if (this.isFacingLeft && this.currentState === 'running') {
-                                frameMap = this.runningBackFrameMap;
-                            }
-                            const frameData = frameMap[this.currentFrame];
-                            if (frameData) {
-                                currentTexture.offset.set(frameData.x, frameData.y);
-                            }
-                        } else if (isJumpSprite) {
-                             const frameData = this.jumpFrameMap[this.currentFrame];
-                             if (frameData) {
-                                 currentTexture.offset.set(frameData.x, frameData.y);
-                             }
-                        } else if (isIdleSprite) {
-                            // NEW: Idle 6x2 Grid (Frames 0-10)
-                            const cols = 6;
-                            const rows = 2;
-
-                            // Adjust for 11 frames total distributed across 2 rows
-                            // Frames 0-5 -> Row 0
-                            // Frames 6-10 -> Row 1
-                            const col = this.currentFrame % cols;
-                            const row = Math.floor(this.currentFrame / cols);
-
-                            currentTexture.offset.x = col / cols;
-                            currentTexture.offset.y = (rows - 1 - row) / rows;
-
-                        } else if (!isManualUV) {
-                            // Strip Logic
-                            let framesInStrip = totalFrames;
-                            if (currentTexture === this.jumpBackTexture) framesInStrip = 8;
-                            if (currentTexture === this.attackBackTexture) framesInStrip = 6;
-                            // idleBackTexture removed from strip logic as it uses grid now
-
-                            const safeFrame = Math.max(0, this.currentFrame);
-                            const uOffset = safeFrame / framesInStrip;
-                            currentTexture.offset.x = uOffset;
-                            currentTexture.offset.y = 0;
-                        }
-                    }
-
-                    if (shadowTexture) {
-                        this.glowMesh.visible = true;
-                        if (this.glowMesh.material.map !== shadowTexture) {
-                            this.glowMesh.material.map = shadowTexture;
-                        }
-                        if (this.isFacingLeft && (this.currentState === 'running' || this.currentState === 'idle')) {
-                            this.glowMesh.scale.x = -1;
-                            if (this.currentState === 'idle') {
-                                this.glowMesh.visible = false;
-                            }
-                            if (this.currentFrame >= 5) {
-                                const shadowFrameIndex = 5 + ((this.currentFrame - 5) % 4);
-                                const shadowFrameData = this.runningFrameMap[shadowFrameIndex];
-                                if (shadowFrameData) {
-                                    this.glowMesh.material.map.offset.set(shadowFrameData.x, shadowFrameData.y);
-                                }
-                                this.glowMesh.material.map.repeat.set(0.125, 0.5);
-                            } else {
-                                this.glowMesh.visible = false;
-                            }
+                    case 'jumping':
+                    case 'landing': {
+                        texture = left ? this.jumpBackTexture : this.jumpTexture;
+                        cols = left ? 8 : 3;
+                        rows = left ? 1 : 2;
+                        if (this.currentState === 'jumping') {
+                            const rising = this.velocity.y > 0;
+                            const takeoff = this.currentFrame < 0 && rising;
+                            this.currentFrame = left
+                                ? (takeoff ? 6 : rising ? 3 : 5)
+                                : (takeoff ? 0 : rising ? 2 : 1);
                         } else {
-                            this.glowMesh.scale.x = 1;
-                            if (currentTexture) {
-                                this.glowMesh.material.map.repeat.copy(currentTexture.repeat);
-                                this.glowMesh.material.map.offset.copy(currentTexture.offset);
-                            }
+                            const frames = left ? [1, 0, 5] : [4, 3, 5];
+                            this.currentFrame = frames[frames.indexOf(this.currentFrame) + 1];
+                            finished = this.currentFrame === frames[frames.length - 1];
                         }
-                    } else {
-                        this.glowMesh.visible = false;
+                        break;
                     }
+                    case 'shooting':
+                        texture = left ? this.attackBackTexture : this.attackTexture;
+                        cols = left ? 6 : 4;
+                        rows = left ? 1 : 2;
+                        this.currentFrame++;
+                        finished = this.currentFrame === cols * rows - 1;
+                        break;
+                    case 'charging':
+                        texture = this.chargingTexture;
+                        cols = rows = 4;
+                        this.currentFrame++;
+                        if (this.chargingState === 'start' && this.currentFrame >= 4) {
+                            this.chargingState = 'loop';
+                        } else if (this.chargingState === 'loop' && this.currentFrame > 11) {
+                            this.currentFrame = 4;
+                        } else if (this.chargingState === 'end' && this.currentFrame >= 15) {
+                            this.currentFrame = 15;
+                            this.chargingState = 'none';
+                            finished = true;
+                        }
+                        break;
+                    default:
+                        texture = left ? this.idleBackTexture : this.idleTexture;
+                        cols = left ? 6 : 5;
+                        this.currentSequenceIndex = (this.currentSequenceIndex + 1) % this.idleSequence.length;
+                        this.currentFrame = this.idleSequence[this.currentSequenceIndex];
+                        break;
+                }
+
+                texture.offset.set((this.currentFrame % cols) / cols,
+                    (rows - 1 - Math.floor(this.currentFrame / cols)) / rows);
+                this.mesh.material = this.standardMaterial;
+                this.standardMaterial.map = texture;
+                if (this.flashMesh.visible) this.flashMesh.material.map = texture;
+                if (finished) {
+                    this.currentState = 'idle';
+                    this.currentSequenceIndex = -1;
+                    this.currentFrame = -1;
                 }
             }
         }
@@ -4207,7 +3913,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 ambientLight.intensity = terrainPreview ? .91 : .59;
                 directionalLight.intensity = terrainPreview ? .85 : .53;
                 doorIAtmosphere = buildDoorIAtmosphere(THREE, scene, {
-                    laneZ: GAMEPLAY_LANE_Z, fireUrl: assetUrls.blueFire, loader: textureLoader
+                    laneZ: GAMEPLAY_LANE_Z, fireUrl: assetUrls.blueFire, loader: textureLoader,
+                    onBatPass: () => {
+                        if (!isPaused && audioContext.state === 'running') {
+                            playAudio('door_i_bat', false, .89 + Math.random() * .19, .26);
+                        }
+                    }
                 });
                 modularTerrain = buildTerrain(THREE, scene, {
                     ...doorIAtmosphere.maps, laneZ: GAMEPLAY_LANE_Z
@@ -4324,6 +4035,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 doorIAtmosphere.dispose();
                 doorIAtmosphere = null;
                 stopAudio('door_i_wind');
+                stopAudio('door_i_bat');
                 stopAudio('door_i_moan_0');
                 stopAudio('door_i_moan_1');
                 directionalLight.intensity = .5;
@@ -4438,6 +4150,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             if (player) {
                 const modular = levelId === 'room_1';
+                player.floorLight.intensity = modular ? .77 : 2;
                 player.minPlayerX=modular?DOOR_I.minX:-playableAreaWidth/2+1.5;
                 player.maxPlayerX=modular?DOOR_I.maxX:playableAreaWidth/2-1.5;
                 player.mesh.position.x = spawnX !== null ? spawnX : (modular?DOOR_I.entryX:0);
@@ -4491,7 +4204,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     depthWrite: false
                 });
                 const enemyGeometry = new THREE.PlaneGeometry(enemyWidth, enemyHeight);
-                enemyGeometry.translate(0, enemyHeight / 2, 0);
+                enemyGeometry.translate(0, enemyHeight / 2 - GAMEPLAY_LANE_FOOT_Y / getScaleFromPath(assetUrls.enemyX1Run), 0);
                 this.mesh = new THREE.Mesh(enemyGeometry, enemyMaterial);
 
                 // Scale Logic
@@ -4671,17 +4384,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             constructor(scene, initialX) {
                 this.scene = scene;
                 // Textures with NearestFilter
-                this.runTexture = getCachedTexture(assetUrls.enemyX1Run, (texture) => {
+                this.runTexture = getCachedTexture('assets/sprites/aligned/enemy-run.webp', (texture) => {
                     texture.magFilter = THREE.NearestFilter;
                     texture.minFilter = THREE.NearestFilter;
                 });
 
-                this.attackTexture = getCachedTexture(assetUrls.enemyX1Attack, (texture) => {
+                this.attackTexture = getCachedTexture('assets/sprites/aligned/enemy-attack.webp', (texture) => {
                     texture.magFilter = THREE.NearestFilter;
                     texture.minFilter = THREE.NearestFilter;
                 });
 
-                this.deathTexture = getCachedTexture(assetUrls.enemyX1Death, (texture) => {
+                this.deathTexture = getCachedTexture('assets/sprites/aligned/enemy-death.webp', (texture) => {
                     texture.magFilter = THREE.NearestFilter;
                     texture.minFilter = THREE.NearestFilter;
                 });
@@ -4699,14 +4412,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 const enemyMaterial = new THREE.MeshBasicMaterial({
                     map: this.runTexture,
                     transparent: true,
-                    alphaTest: 0.1,
+                    alphaTest: 0.5,
                     side: THREE.DoubleSide,
                     depthWrite: false
                 });
                 const enemyGeometry = new THREE.PlaneGeometry(enemyWidth, enemyHeight);
                 // Igual que el jugador: la base del frame es el punto de apoyo.
                 // Esto cubre también la animación de muerte, que usa otra hoja.
-                enemyGeometry.translate(0, enemyHeight / 2, 0);
+                enemyGeometry.translate(0, enemyHeight / 2 - GAMEPLAY_LANE_FOOT_Y / getScaleFromPath(assetUrls.enemyX1Run), 0);
                 this.mesh = new THREE.Mesh(enemyGeometry, enemyMaterial);
 
                 // Scale Logic (Using Run texture as reference)

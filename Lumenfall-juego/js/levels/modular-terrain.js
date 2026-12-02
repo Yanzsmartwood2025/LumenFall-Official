@@ -124,35 +124,79 @@ export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout
 export function buildTerrain(THREE, scene, {topMap,sideMap, laneZ=2, layout=DOOR_I, sheen=true}={}) {
   const group=new THREE.Group(); group.name='door-i-modular-terrain';
   const owned=[];
-  const top=new THREE.MeshStandardMaterial({map:topMap||null,color:0xb2b9bd,roughness:.76,metalness:.04});
+  const top=new THREE.MeshStandardMaterial({map:topMap||null,color:0xc7c0b2,roughness:.91,metalness:.04});
   const side=new THREE.MeshStandardMaterial({map:sideMap||null,color:0xa2a6ac,roughness:.86,metalness:0});
   // No environment capture, transmission, mirrors or real-time reflection pass.
   // A thin specular overlay approximates damp stone under the existing lights.
   const coat=new THREE.MeshPhongMaterial({color:0x85939e,specular:0xffffff,shininess:45,
-    transparent:true,opacity:.055,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+    transparent:true,opacity:.022,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   owned.push(top,side,coat);
   const batches=[{p:[],n:[],uv:[]},{p:[],n:[],uv:[]},{p:[],n:[],uv:[]}];
-  function quad(batch,a,b,c,d,normal,u=1,v=1) {
-    const vertices=[a,b,c,a,c,d], uv=[[0,0],[u,0],[u,v],[0,0],[u,v],[0,v]];
-    for(let i=0;i<6;i++){batch.p.push(...vertices[i]);batch.n.push(...normal);batch.uv.push(...uv[i]);}
-  }
-  const z0=laneZ-4,z1=laneZ+DOOR_I_FRONT_DEPTH-.16;
-  function block(x0,x1,y,depth,zBack=z0,zFront=z1,coatTop=true) {
-    const bottom=y-depth,w=x1-x0,d=zFront-zBack;
-    quad(batches[0],[x0,y,zFront],[x1,y,zFront],[x1,y,zBack],[x0,y,zBack],[0,1,0],w/3,d/3);
-    if(sheen&&coatTop) quad(batches[2],[x0,y+.018,zFront],[x1,y+.018,zFront],[x1,y+.018,zBack],[x0,y+.018,zBack],[0,1,0]);
-    quad(batches[1],[x0,bottom,zFront],[x1,bottom,zFront],[x1,y,zFront],[x0,y,zFront],[0,0,1],w/3,depth/3);
-    quad(batches[1],[x1,bottom,zBack],[x0,bottom,zBack],[x0,y,zBack],[x1,y,zBack],[0,0,-1],w/3,depth/3);
-    quad(batches[1],[x0,bottom,zBack],[x0,bottom,zFront],[x0,y,zFront],[x0,y,zBack],[-1,0,0],d/3,depth/3);
-    quad(batches[1],[x1,bottom,zFront],[x1,bottom,zBack],[x1,y,zBack],[x1,y,zFront],[1,0,0],d/3,depth/3);
-    quad(batches[1],[x0,bottom,zBack],[x1,bottom,zBack],[x1,bottom,zFront],[x0,bottom,zFront],[0,-1,0],w/3,d/3);
-  }
-  // Same columns feed collision and render. Every tread and raised platform
-  // has a continuous solid masonry body down to the foundation.
+  const front=laneZ+DOOR_I_FRONT_DEPTH;
+  const back=laneZ-4;
   const foundation=-3.2;
-  solidColumns(layout).forEach(c=>{
-    const topY=c.y-FOOT_OFFSET;
-    block(c.x0,c.x1,topY,topY-foundation);
+
+  function surface(batch, points, across, down){
+    const u=points.map(p=>p[across]/3);
+    const v=points.map(p=>p[down]/3);
+    const origin=new THREE.Vector3(...points[0]);
+    const normal=new THREE.Vector3();
+    for(let i=1;i+1<points.length;i++){
+      const edgeA=new THREE.Vector3(...points[i]).sub(origin);
+      const edgeB=new THREE.Vector3(...points[i+1]).sub(origin);
+      normal.crossVectors(edgeA,edgeB).normalize();
+      for(const index of [0,i,i+1]){
+        batch.p.push(...points[index]);
+        batch.n.push(normal.x,normal.y,normal.z);
+        batch.uv.push(u[index],v[index]);
+      }
+    }
+  }
+
+  function rockColumn(x0,x1,topY,raised,index){
+    const width=x1-x0;
+    const chamfer=Math.min(.47,width*.23);
+    const lip=front-.04+Math.sin(index*2.4)*.17;
+    const zInset=raised?.53:.34;
+    const profile=[
+      [x0,topY,lip-.62],
+      [x0+chamfer,topY,lip-.11],
+      [x0+width*.51,topY,lip],
+      [x1-chamfer,topY,lip-.14],
+      [x1,topY,lip-.59],
+      [x1,topY,back+.39],
+      [x1-chamfer,topY,back],
+      [x0+chamfer,topY,back-.07],
+      [x0,topY,back+.32]
+    ];
+    surface(batches[0],profile,0,2);
+    if(sheen) surface(batches[2],profile.map(([x,y,z])=>[x,y+.018,z]),0,2);
+
+    const bevel=profile.map(([x,y,z],i)=>[
+      x+(i<2||i>6 ? .05 : -.04), y-.21-(i%3)*.065, z+(i<=4 ? -.12 : .025)
+    ]);
+    const core=profile.map(([x,y,z],i)=>[
+      x+(width/2+x0-x)*(raised?.19:.07),
+      foundation,
+      z+(i<=4 ? -zInset-(i%3)*.14 : .08)
+    ]);
+    for(let i=0;i<profile.length;i++){
+      const j=(i+1)%profile.length;
+      const axis=i===4||i===8 ? 2 : 0;
+      surface(batches[1],[bevel[i],bevel[j],profile[j],profile[i]],axis,1);
+      surface(batches[1],[core[i],core[j],bevel[j],bevel[i]],axis,1);
+    }
+  }
+
+  const upperIds=new Set(layout.upper.map(section=>section.id));
+  solidColumns(layout).forEach((column,index)=>{
+    const width=column.x1-column.x0;
+    const count=Math.ceil(width/4.7);
+    for(let slice=0;slice<count;slice++){
+      const x0=column.x0+width*slice/count;
+      const x1=column.x0+width*(slice+1)/count;
+      rockColumn(x0,x1,column.y-FOOT_OFFSET,upperIds.has(column.id),index+slice);
+    }
   });
   // The only extra visible passes are these two opaque batches and one coat.
   [top,side,coat].forEach((mat,i)=>{

@@ -3,7 +3,7 @@ import { DOOR_I, DOOR_I_FRONT_DEPTH, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, FOOT_OFFS
 const ART = 'assets/textures/door-i/';
 const TORCHES = [-25, -16, -8, 3, 13, 23];
 
-export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
+export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onBatPass }) {
     const group = new THREE.Group();
     group.name = 'door-i-atmosphere';
     const resources = new Set();
@@ -15,7 +15,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         return map;
     };
     const masonry = texture(ART + 'masonry.webp', true);
-    const tread = texture(ART + 'tread.webp', true);
+    const tread = texture(ART + 'paving.webp', true);
     const stone = own(new THREE.MeshStandardMaterial({ map: masonry, color: 0xb1b7bc, roughness: .78 }));
     const plane = (width, height, material, x, y, z) => {
         const mesh = new THREE.Mesh(own(new THREE.PlaneGeometry(width, height)), material);
@@ -46,6 +46,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     const ledgePiece = pieceMaterial('ledge');
     const wallPiece = pieceMaterial('wall');
     const frontZ = laneZ + DOOR_I_FRONT_DEPTH;
+    const facadeZ = frontZ + .17;
     const columns = solidColumns();
 
     // The cutouts are facade pieces in world space. The treads behind them
@@ -61,7 +62,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
             const high = Math.max(section.y0, section.y1) - FOOT_OFFSET;
             const height = high - low + 1.1;
             const stairs = plane(section.x1 - section.x0, height, stairPiece,
-                (section.x0 + section.x1) / 2, high - height / 2 + .12, frontZ);
+                (section.x0 + section.x1) / 2, high - height / 2 + .055, facadeZ);
             if (section.y1 < section.y0) stairs.scale.x = -1;
             continue;
         }
@@ -71,7 +72,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         const height = raised ? 1.55 : 1.12;
         for (let i = 0; i < count; i++) {
             plane(width + .04, height, raised ? ledgePiece : floorPiece,
-                x0 + (i + .5) * width, y - FOOT_OFFSET - height / 2 + .14, frontZ);
+                x0 + (i + .5) * width, y - FOOT_OFFSET - height / 2 + .07, facadeZ);
         }
     }
 
@@ -91,9 +92,9 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
             const x = column.x0 + (i + .5) * pitch;
             const edge = i === 0 || i === count - 1;
             if (edge || random() < .24) {
-                for (let j = 0; j < 6; j++) {
-                    grass.push([x + (random() - .5) * .47, y + .025,
-                        frontZ - .36 + random() * .13, .075 + random() * .065, .18 + random() * .28, 1]);
+                for (let j = 0; j < 8; j++) {
+                    grass.push([x + (random() - .5) * .65, y + .025,
+                        frontZ - .59 + random() * .22, .09 + random() * .075, .25 + random() * .38, 1]);
                 }
             }
         }
@@ -184,11 +185,17 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     rockGeometry.translate(0, 0, -.78);
     instances(rockGeometry, stone, stones, .28);
     const blade = new THREE.BufferGeometry();
-    blade.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .47, 1, .16], 3));
+    blade.setAttribute('position', new THREE.Float32BufferAttribute([
+        -.48,0,0, .46,0,0, .43,.46,.08,
+        -.48,0,0, .43,.46,.08, -.25,.46,.08,
+        -.25,.46,.08, .43,.46,.08, .45,.78,.22,
+        -.25,.46,.08, .45,.78,.22, .02,.78,.22,
+         .02,.78,.22, .45,.78,.22, .57,1,.40
+    ], 3));
     blade.computeVertexNormals();
     const grassTime = { value: 0 };
     const grassMaterial = own(new THREE.MeshStandardMaterial({
-        color: 0x82984b, emissive: 0x1f290c, roughness: 1, side: THREE.DoubleSide
+        color: 0x657a3e, emissive: 0x253312, roughness: 1, side: THREE.DoubleSide
     }));
     grassMaterial.onBeforeCompile = shader => {
         shader.uniforms.grassTime = grassTime;
@@ -249,11 +256,17 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     channel.rotation.x = -1.03;
 
     const frames = Array.from({ length: 8 }, (_, i) => texture(ART + 'bat-' + i + '.webp'));
-    const batMaterial = own(new THREE.SpriteMaterial({
-        map: frames[0], color: 0xe9e3e0, alphaTest: .38, depthWrite: false
-    }));
-    const bat = new THREE.Sprite(batMaterial);
-    group.add(bat);
+    // A pool of three bats alternates between solo passes and brief groups.
+    const bats = Array.from({ length: 3 }, () => {
+        const material = own(new THREE.SpriteMaterial({
+            map: frames[0], color: 0xe9e3e0, alphaTest: .34, depthWrite: false
+        }));
+        const sprite = new THREE.Sprite(material);
+        sprite.visible = false;
+        group.add(sprite);
+        return sprite;
+    });
+    let lastChirp = -1;
 
     const fireMap = texture(fireUrl);
     fireMap.repeat.set(1 / 8, .5);
@@ -292,11 +305,26 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
             grassTime.value = time;
             backdrop.position.x = cameraX * .24;
             chains.forEach((chain, i) => { chain.rotation.z = Math.sin(time * .77 + i) * .035; });
-            const phase = time * .26;
-            const near = .5 + .5 * Math.sin(phase * .41);
-            bat.position.set(Math.sin(phase + 4.3) * 25, 7.7 + Math.sin(time * 2) * .72, laneZ - 8 + near * 4.2);
-            bat.scale.setScalar(1.5 + near * .85);
-            batMaterial.map = frames[Math.floor(time * 12) % frames.length];
+            const passInterval = 16;
+            const pass = Math.floor(time / passInterval);
+            const passTime = time % passInterval;
+            const direction = pass % 2 ? -1 : 1;
+            bats.forEach((bat, i) => {
+                const progress = (passTime - i * .68) / 8.7;
+                bat.visible = progress >= 0 && progress <= 1 && (i === 0 || pass % 3 === 1 || (i === 1 && pass % 3 === 2));
+                if (!bat.visible) return;
+                const flight = Math.sin(progress * Math.PI);
+                bat.position.set(direction * (progress * 66 - 33),
+                    7.8 + i * 1.03 + Math.sin(time * 2.6 + i) * .65,
+                    laneZ - 7.4 + flight * (i === 0 ? 4.0 : 2.1));
+                const size = 1.8 + flight * .68 - i * .17;
+                bat.scale.set(size * 1.15, size, 1);
+                bat.material.map = frames[(Math.floor(time * (12 + i)) + i * 3) % frames.length];
+                if (lastChirp !== pass && Math.abs(bat.position.x - cameraX) < 8 && passTime > .55) {
+                    lastChirp = pass;
+                    onBatPass?.(bat.position.x - cameraX);
+                }
+            });
 
             const frame = Math.floor(time * 20) % 16;
             fireMap.offset.set((frame % 8) / 8, frame < 8 ? .5 : 0);
