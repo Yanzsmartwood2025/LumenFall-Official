@@ -2,6 +2,9 @@
 import { DOOR_I, groundAt, resolveFeet, buildTerrain } from './levels/modular-terrain.js';
 let modularTerrain = null;
 let modularMaps = null;
+const terrainPreview = /^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(location.hostname) && new URLSearchParams(location.search).get('guest') === '1';
+function reportPreviewError(error) { if(!terrainPreview)return; const el=document.getElementById('terrain-preview-status'); if(el){el.hidden=false;el.textContent='Error de inicio: '+(error?.message||String(error));} }
+
 
 
         const BASE_CHARACTER_SCALE = 1.35;
@@ -1876,14 +1879,15 @@ let modularMaps = null;
 
         window.addEventListener('lumenfall:start-game', (e) => {
             const { guest } = (e && e.detail) || {};
-            if (guest) {
+            if (guest && terrainPreview) {
                 window.currentUserData = { guest: true, displayName: 'Invitado' };
+                currentLevelId = 'room_1';
             }
             if (startButtonContainer) startButtonContainer.style.display = 'none';
             if (introScreen) introScreen.style.display = 'none';
             if (menuScreen) menuScreen.style.display = 'none';
             mountRendererToCanvasRoot();
-            startGame();
+            startGame().catch(reportPreviewError);
         });
 
         window.addEventListener('lumenfall:request-pause', () => {
@@ -1926,7 +1930,10 @@ let modularMaps = null;
             mountRendererToCanvasRoot();
 
             if (menuScreen) menuScreen.style.opacity = 0;
+            let didInitialize = false;
             const onTransitionEnd = () => {
+                if(didInitialize)return;
+                didInitialize=true;
                 if (menuScreen) menuScreen.style.display = 'none';
                 const bgCanvas = document.getElementById('bg-canvas');
                 if (bgCanvas) bgCanvas.style.display = 'block';
@@ -1939,22 +1946,19 @@ let modularMaps = null;
                     controlsContainer.style.pointerEvents = 'auto';
                 }
 
-                // Initialize Global Interaction Prompt Here
-                createInteractionPrompt();
-
-                player = new Player();
-                window.player = player; // Expose for verification
-                loadLevelById(currentLevelId);
-                animate();
+                try {
+                    createInteractionPrompt();
+                    player = new Player();
+                    window.player = player;
+                    if(terrainPreview) currentLevelId='room_1';
+                    loadLevelById(currentLevelId);
+                    animate();
+                    const status=document.getElementById('terrain-preview-status'); if(status)status.hidden=true;
+                } catch(error) { reportPreviewError(error); console.error(error); isGameStarting=false; }
             };
-            if (menuScreen) {
+            if (menuScreen && getComputedStyle(menuScreen).display !== 'none') {
                 menuScreen.addEventListener('transitionend', onTransitionEnd, { once: true });
-                setTimeout(() => {
-                    if (menuScreen.style.display !== 'none') {
-                        menuScreen.removeEventListener('transitionend', onTransitionEnd);
-                        onTransitionEnd();
-                    }
-                }, 1000);
+                setTimeout(() => {menuScreen.removeEventListener('transitionend', onTransitionEnd);onTransitionEnd();},1000);
             } else {
                 onTransitionEnd();
             }
@@ -4176,6 +4180,7 @@ let modularMaps = null;
 
         function loadLevel(levelData) {
             if (levelData.id === 'room_1') {
+                if(terrainPreview) {ambientLight.intensity=.95; directionalLight.intensity=.85;}
                 if (!modularMaps) {
                     const copyMap = map => { const t=map.clone(); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.needsUpdate=true; return t; };
                     modularMaps = {topMap:copyMap(floorMaterial.map),sideMap:copyMap(wallMaterial.map)};
