@@ -3289,7 +3289,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         texture = left ? this.idleBackTexture : this.idleTexture;
                         cols = left ? 6 : 5;
                         this.currentSequenceIndex = (this.currentSequenceIndex + 1) % this.idleSequence.length;
-                        this.currentFrame = this.idleSequence[this.currentSequenceIndex];
+                        this.currentFrame = left ? 2 : this.idleSequence[this.currentSequenceIndex];
                         break;
                 }
 
@@ -3995,7 +3995,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // gateMesh is at 0, 4, 0.3 relative to Group.
                 // We want numeral above gate.
                 // Let's add it to the GROUP so it moves with it.
-                numeralMesh.position.set(0, 9.0, 0.3); // High above the door (y=4 + 5?)
+                numeralMesh.position.set(0, 9.0, levelData.id === 'room_1' ? .98 : .3);
                 gateGroup.add(numeralMesh);
 
                 allGates.push({ mesh: gateGroup, id: gateData.id, destination: gateData.destination, numeral: gateData.numeral, numeralMesh: numeralMesh, numeralLit: isLit });
