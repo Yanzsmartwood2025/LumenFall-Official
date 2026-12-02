@@ -121,10 +121,10 @@ export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout
  }
  return {x,y,landed:false,blocked};
 }
-export function buildTerrain(THREE, scene, {topMap,sideMap, laneZ=2, layout=DOOR_I, sheen=true}={}) {
+export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2, layout=DOOR_I, sheen=true}={}) {
   const group=new THREE.Group(); group.name='door-i-modular-terrain';
   const owned=[];
-  const top=new THREE.MeshStandardMaterial({map:topMap||null,color:0xc7c0b2,roughness:.91,metalness:.04});
+  const top=new THREE.MeshStandardMaterial({map:topMap||null,normalMap:topNormalMap||null,normalScale:new THREE.Vector2(.58,.58),color:0xd7d4cc,roughness:.88,metalness:.04});
   const side=new THREE.MeshStandardMaterial({map:sideMap||null,color:0xa2a6ac,roughness:.86,metalness:0});
   // No environment capture, transmission, mirrors or real-time reflection pass.
   // A thin specular overlay approximates damp stone under the existing lights.

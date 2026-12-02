@@ -7,6 +7,7 @@ let modularTerrain = null;
 let doorIAtmosphere = null;
 let doorIMoanTimer = 0;
 let doorIMoanIndex = 0;
+const DOOR_I_MOANS = [0, 1, 2, 3].map(index => 'door_i_moan_' + index);
 function reportPreviewError(error) { if(!terrainPreview)return; const el=document.getElementById('terrain-preview-status'); if(el){el.hidden=false;el.textContent='Error de inicio: '+(error?.message||String(error));} }
 
 
@@ -142,7 +143,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function getAudioBusForName(name) {
             if (name === 'ambiente' || name === 'door_i_wind' || name === 'door_i_bat') return ambienceAudioBus;
             if (name.startsWith('enemy1_')) return enemyAudioBus;
-            if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('thunder_')) {
+            if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('door_i_moan_') || name.startsWith('thunder_')) {
                 return worldAudioBus;
             }
             return playerAudioBus;
@@ -1476,15 +1477,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 animationFrameId = null;
                 animate();
             });
-            const deltaTime = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getDelta();
+            const deltaTime = Math.min(elapsed, 0.05);
             doorIAtmosphere?.update(deltaTime, camera.position.x);
             if (doorIAtmosphere && !isPaused && !window.isCinematic && audioContext.state === 'running') {
-                if (!audioSources.door_i_wind) playAudio('door_i_wind', true, 1, .31);
-                doorIMoanTimer -= deltaTime;
-                if (doorIMoanTimer <= 0) {
-                    playAudio('door_i_moan_' + doorIMoanIndex, false, .94 + Math.random() * .12, .26);
-                    doorIMoanIndex = 1 - doorIMoanIndex;
-                    doorIMoanTimer = 14 + Math.random() * 13;
+                if (!audioSources.door_i_wind) playAudio('door_i_wind', true, 1, .24);
+                if (gainNodes.ambiente?.gain.value > .36) setAudioVolume('ambiente', .35);
+                doorIMoanTimer -= Math.min(elapsed, .25);
+                const name = DOOR_I_MOANS[doorIMoanIndex];
+                if (doorIMoanTimer <= 0 && audioBuffers[name]) {
+                    const rate = .96 + Math.random() * .08;
+                    playAudio(name, false, rate, .91);
+                    doorIMoanIndex = (doorIMoanIndex + 1) % DOOR_I_MOANS.length;
+                    doorIMoanTimer = audioBuffers[name].duration / rate + 3.6 + Math.random() * 3.3;
                 }
             }
 
@@ -1828,8 +1833,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['puerta', 'assets/audio/puerta-calabozo.mp3'],
             ['door_i_bat', 'assets/audio/ambience/door-i-bat.mp3'],
             ['door_i_wind', 'assets/audio/ambience/door-i-wind.mp3'],
-            ['door_i_moan_0', 'assets/audio/ambience/door-i-moan-0.mp3'],
-            ['door_i_moan_1', 'assets/audio/ambience/door-i-moan-1.mp3'],
+            ...DOOR_I_MOANS.map((name, index) => [name, 'assets/audio/ambience/door-i-moan-' + index + '.mp3']),
             ['fantasma_lamento', 'assets/audio/voz-fantasma.mp3'],
             ['jump', 'assets/audio/characters/joziel/jump.mp3'],
             ['fireball_cast', 'assets/audio/characters/joziel/fireball_cast.mp3'],
@@ -1986,6 +1990,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             stopAudio('ambiente');
             stopAudio('door_i_wind');
             stopAudio('door_i_bat');
+            DOOR_I_MOANS.forEach(stopAudio);
             stopAudio('pasos');
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
@@ -3909,7 +3914,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         function loadLevel(levelData) {
             if (levelData.id === 'room_1') {
-                doorIMoanTimer = 4;
+                doorIMoanTimer = 1.45;
                 ambientLight.intensity = terrainPreview ? .91 : .59;
                 directionalLight.intensity = terrainPreview ? .85 : .53;
                 doorIAtmosphere = buildDoorIAtmosphere(THREE, scene, {
@@ -4036,8 +4041,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 doorIAtmosphere = null;
                 stopAudio('door_i_wind');
                 stopAudio('door_i_bat');
-                stopAudio('door_i_moan_0');
-                stopAudio('door_i_moan_1');
+                DOOR_I_MOANS.forEach(stopAudio);
+                setAudioVolume('ambiente', .8);
                 directionalLight.intensity = .5;
             }
             if (touchingModular) {
