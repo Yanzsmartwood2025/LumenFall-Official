@@ -7,6 +7,7 @@ let modularTerrain = null;
 let doorIAtmosphere = null;
 let doorIMoanTimer = 0;
 let doorIMoanIndex = 0;
+let roomEncounterCuePlayed = false;
 const DOOR_I_MOANS = [0, 1, 2, 3].map(index => 'door_i_moan_' + index);
 function reportPreviewError(error) { if(!terrainPreview)return; const el=document.getElementById('terrain-preview-status'); if(el){el.hidden=false;el.textContent='Error de inicio: '+(error?.message||String(error));} }
 
@@ -141,7 +142,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function getAudioBusForName(name) {
-            if (name === 'ambiente' || name === 'door_i_wind' || name === 'door_i_bat') return ambienceAudioBus;
+            if (name === 'ambiente' || name === 'door_i_wind' || name === 'door_i_bat' || name === 'door_i_monster_cue') return ambienceAudioBus;
             if (name.startsWith('enemy1_')) return enemyAudioBus;
             if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('door_i_moan_') || name.startsWith('thunder_')) {
                 return worldAudioBus;
@@ -1831,6 +1832,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['pasos', 'assets/audio/characters/joziel/pasos-joziel.mp3'],
             ['ambiente', 'assets/audio/ambience/dungeons/calabozo_de_piedra.mp3'],
             ['puerta', 'assets/audio/puerta-calabozo.mp3'],
+            ['door_i_monster_cue', 'assets/audio/ambience/door-i-monster-cue.mp3'],
             ['door_i_bat', 'assets/audio/ambience/door-i-bat.mp3'],
             ['door_i_wind', 'assets/audio/ambience/door-i-wind.mp3'],
             ...DOOR_I_MOANS.map((name, index) => [name, 'assets/audio/ambience/door-i-moan-' + index + '.mp3']),
@@ -1990,6 +1992,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             stopAudio('ambiente');
             stopAudio('door_i_wind');
             stopAudio('door_i_bat');
+            stopAudio('door_i_monster_cue');
             DOOR_I_MOANS.forEach(stopAudio);
             stopAudio('pasos');
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
@@ -4049,6 +4052,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 allPowerUps.forEach(item=>scene.remove(item.mesh)); allPowerUps.length=0;
                 allProjectiles.forEach(item=>scene.remove(item.mesh)); allProjectiles.length=0;
             }
+            roomEncounterCuePlayed = false;
+            stopAudio('door_i_monster_cue');
             currentLevelId = levelId;
             scene.background = levelId === 'room_1' ? new THREE.Color(0x000000) : null;
             clearSceneForLevelLoad();
@@ -4607,6 +4612,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (!this.hasDetectedPlayer) {
                     if (distanceToPlayer < this.detectionRange) {
                         this.hasDetectedPlayer = true;
+                        if (!roomEncounterCuePlayed && dungeonRoomIds.includes(currentLevelId)) {
+                            roomEncounterCuePlayed = true;
+                            playAudio('door_i_monster_cue', false, 1, .73);
+                        }
                         this.playScopedSound('enemy1_roar', 0.95 + Math.random() * 0.1, 0.8, distanceToPlayer);
                         this.state = 'PURSUE';
                     } else {

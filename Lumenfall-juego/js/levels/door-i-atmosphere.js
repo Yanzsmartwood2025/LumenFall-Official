@@ -27,16 +27,57 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         group.add(mesh);
         return mesh;
     };
-    const scenery = own(new THREE.MeshBasicMaterial({ map: texture(ART + 'arches.webp'), color: 0xd5d9df }));
-    const backdrop = plane(86, 48.375, scenery, 0, 14.5, laneZ - 13);
+    const rearZ = laneZ - 13;
+    const rearSites = [
+        { x: -23.5, y: 6.9, z: rearZ + .16 },
+        { x: -9, y: 7.6, z: rearZ + .16 },
+        { x: 8, y: 7.2, z: rearZ + .16 },
+        { x: 23.5, y: 8.1, z: rearZ + .16 }
+    ];
+    const rearGlow = { value: rearSites.map(({x,y}) => new THREE.Vector3(x,y,1)) };
+    const scenery = own(new THREE.MeshBasicMaterial({ map: texture(ART + 'arches.webp'), color: 0xe0e3ec }));
+    scenery.onBeforeCompile = shader => {
+        shader.uniforms.rearGlow = rearGlow;
+        shader.vertexShader = 'varying vec2 stonePosition;\n' + shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nstonePosition = (modelMatrix * vec4(position, 1.0)).xy;'
+        );
+        shader.fragmentShader = 'varying vec2 stonePosition;\nuniform vec3 rearGlow[4];\n' + shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            vec3 warmth = vec3(0.0);
+            for (int i = 0; i < 4; ++i) {
+                vec2 delta = (stonePosition - rearGlow[i].xy) * vec2(.15,.14);
+                warmth += vec3(1.20,.54,.17) * exp(-dot(delta,delta)) * rearGlow[i].z;
+            }
+            diffuseColor.rgb = diffuseColor.rgb * (vec3(1.26) + warmth) + warmth * .055;`
+        );
+    };
+    const backdrop = plane(86, 48.375, scenery, 0, 14.5, rearZ);
+    const rearProps = new THREE.Group();
+    rearProps.name = 'door-i-rear-fixtures';
+    group.add(rearProps);
     const iron = own(new THREE.MeshStandardMaterial({
-        map: texture(ART + 'chain.webp'), alphaTest: .48, side: THREE.DoubleSide, roughness: .58
+        map: texture(ART + 'chain.webp'), alphaTest: .48, side: THREE.DoubleSide,
+        roughness: .58, emissive: 0x1e1914, emissiveIntensity: .56
     }));
-    const chains = [-10, -3, 9, 20].map((x, i) => {
+    const anchorMetal = own(new THREE.MeshStandardMaterial({
+        color: 0x5c4d3d, roughness: .7, metalness: .42, emissive: 0x1c1711
+    }));
+    const beam = own(new THREE.BoxGeometry(2.65,.72,1.45));
+    const pin = own(new THREE.TorusGeometry(.20,.057,5,10));
+    const chains = [-13.2, -3.5, 5.4, 18.05].map((x, i) => {
+        const y = 14.9 + i % 2 * 1.25;
+        const bracket = new THREE.Mesh(beam, stone);
+        bracket.position.set(x, y + .48, rearZ + .57);
+        rearProps.add(bracket);
+        const ring = new THREE.Mesh(pin, anchorMetal);
+        ring.position.set(x, y + .14, rearZ + 1.17);
+        rearProps.add(ring);
         const pivot = new THREE.Group();
-        pivot.position.set(x, 12 + i % 2, laneZ - 3);
-        group.add(pivot);
-        const chain = plane(1.5, 5.3, iron, 0, -2.65, 0);
+        pivot.position.set(x, y - .018, rearZ + 1.18);
+        rearProps.add(pivot);
+        const chain = plane(1.58, 5.58, iron, 0, -2.79, 0);
         pivot.add(chain);
         return pivot;
     });
@@ -51,7 +92,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     const wallPiece = pieceMaterial('wall-antigua');
     const skulls = own(new THREE.MeshStandardMaterial({ map: texture(ART + 'skull-pile.webp'), alphaTest: .42, side: THREE.DoubleSide, roughness: .91 }));
     const frontZ = laneZ + DOOR_I_FRONT_DEPTH;
-    const facadeZ = frontZ + .17;
+    const facadeZ = frontZ - .235;
     const columns = solidColumns();
 
     // The cutouts are facade pieces in world space. The treads behind them
@@ -67,7 +108,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
             const high = Math.max(section.y0, section.y1) - FOOT_OFFSET;
             const height = high - low + 1.1;
             const stairs = plane(section.x1 - section.x0, height, stairPiece,
-                (section.x0 + section.x1) / 2, high - height / 2 + .055, facadeZ);
+                (section.x0 + section.x1) / 2, high - height / 2 - .14, facadeZ);
             if (section.y1 < section.y0) stairs.scale.x = -1;
             continue;
         }
@@ -77,7 +118,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         const height = raised ? 1.55 : 1.12;
         for (let i = 0; i < count; i++) {
             plane(width + .04, height, raised ? ledgePiece : floorPiece,
-                x0 + (i + .5) * width, y - FOOT_OFFSET - height / 2 + .07, facadeZ);
+                x0 + (i + .5) * width, y - FOOT_OFFSET - height / 2 - .18, facadeZ);
         }
     }
 
@@ -95,6 +136,11 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         const y = column.y - FOOT_OFFSET;
         for (let i = 0; i < count; i++) {
             const x = column.x0 + (i + .5) * pitch;
+            for (let j = 0; j < 2; j++) {
+                const taper = .15 + random() * .20;
+                stones.push([x + (random() - .5) * pitch * .76, y - (.21 + random() * .25),
+                    frontZ - .18 - random() * .2, taper, .082 + random() * .085, .11 + random() * .09]);
+            }
             const edge = i === 0 || i === count - 1;
             if (edge || random() < .24) {
                 for (let j = 0; j < 8; j++) {
@@ -251,14 +297,16 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     const water = own(createDoorIWaterMaterial(THREE, scenery.map));
     const channel = plane(56, 4.85, water, 0, waterLevel, waterCenterZ);
     channel.rotation.x = -Math.PI / 2;
-    const floatingBoneMaterial = own(new THREE.MeshStandardMaterial({
-        map: texture(ART + 'floating-skeleton.webp'), alphaTest: .42, side: THREE.DoubleSide,
-        roughness: .79, emissive: 0x20282b, emissiveIntensity: .72
+    const floatingMaterial = name => own(new THREE.MeshStandardMaterial({
+        map: texture(ART + 'canal-' + name + '.webp'), alphaTest: .45, side: THREE.DoubleSide,
+        roughness: .89, emissive: 0x1c2226, emissiveIntensity: .54
     }));
-    const floatingBones = [-18, -1.5, 15.5].map((x, index) => {
-        const z = waterCenterZ + .38 + index * .44;
-        return { x, z, mesh: plane(4.65, 1.80, floatingBoneMaterial, x, waterLevel + .05, z) };
-    });
+    const floatingSkull = plane(1.19, 1.01, floatingMaterial('skull'), -1.5, waterLevel - .10, waterCenterZ + .58);
+    const boneMaterial = floatingMaterial('bone');
+    const floatingBones = [-2.8, .15].map((x, index) => ({
+        x, z: waterCenterZ + .32 + index * .43,
+        mesh: plane(.96 - index * .12, .22, boneMaterial, x, waterLevel + .015, waterCenterZ)
+    }));
 
     // Occasional low-contrast motes give the moving air some depth.
     const moteGeometry = own(new THREE.BufferGeometry());
@@ -292,7 +340,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     motes.frustumCulled = false;
     group.add(motes);
 
-    const frames = Array.from({ length: 8 }, (_, i) => texture(ART + 'bat-' + i + '.webp'));
+    const frames = Array.from({ length: 6 }, (_, i) => texture(ART + 'bat-profile-' + i + '.webp'));
     // A pool of three bats alternates between solo passes and brief groups.
     const bats = Array.from({ length: 3 }, () => {
         const material = own(new THREE.SpriteMaterial({
@@ -304,6 +352,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         return sprite;
     });
     let lastChirp = -1;
+    let batDirection = 1;
 
     const fireMap = texture(fireUrl);
     fireMap.repeat.set(1 / 8, .5);
@@ -311,6 +360,17 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         map: fireMap, color: 0x459cff, blending: THREE.AdditiveBlending, depthWrite: false
     }));
     const flames = buildDoorITorches(THREE, group, torchSites, flameMaterial, own);
+    const rearFlameMaterial = own(new THREE.SpriteMaterial({
+        map: fireMap, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    rearFlameMaterial.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+            vec4 embers = texture2D(map, vUv);
+            float heat = max(max(embers.r, embers.g), embers.b);
+            diffuseColor.rgb *= mix(vec3(.92,.25,.06), vec3(1.0,.77,.33), heat) * heat;
+            diffuseColor.a *= embers.a;`);
+    };
+    const rearFlames = buildDoorITorches(THREE, rearProps, rearSites, rearFlameMaterial, own);
     // Two lights are reused for the nearest flames. They illuminate the real
     // terrain and chain materials without rebuilding shadow maps each frame.
     const lights = [0, 1].map(() => {
@@ -329,11 +389,25 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
             grassTime.value = time;
             moteMaterial.uniforms.time.value = time;
             backdrop.position.x = cameraX * .24;
+            rearProps.position.x = backdrop.position.x;
+            rearFlames.forEach((flame, index) => {
+                const intensity = .88 + .13 * Math.sin(time * 12.75 + index * 2) + .085 * Math.sin(time * 24 + index);
+                flame.scale.set(1.65 * intensity, 2.05 * intensity, 1);
+                rearGlow.value[index].set(backdrop.position.x + rearSites[index].x,
+                    rearSites[index].y + .4, intensity);
+            });
             chains.forEach((chain, i) => { chain.rotation.z = Math.sin(time * .77 + i) * (.034 + Math.sin(time * .44) * .016); });
             const passInterval = 14;
             const pass = Math.floor(time / passInterval);
             const passTime = time % passInterval;
             const direction = pass % 2 ? -1 : 1;
+            if (direction !== batDirection) {
+                frames.forEach(map => {
+                    map.repeat.x = direction;
+                    map.offset.x = direction < 0 ? 1 : 0;
+                });
+                batDirection = direction;
+            }
             bats.forEach((bat, i) => {
                 const progress = (passTime - i * .68) / 8.7;
                 bat.visible = progress >= 0 && progress <= 1 && (i === 0 || pass % 3 === 1 || (i === 1 && pass % 3 === 2));
@@ -345,7 +419,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
                     : 7.8 + i * 1.03 + Math.sin(time * 2.6 + i) * .65;
                 bat.position.set(x, y, foreground ? laneZ + 2.35 + flight * 1.3 : laneZ - 7.4 + flight * 3.1);
                 const size = foreground ? 1.65 + flight * .82 : 1.62 + flight * .68 - i * .17;
-                bat.scale.set(size * 1.15, size, 1);
+                bat.scale.set(size * 1.36, size * 1.09, 1);
                 bat.renderOrder = foreground ? 12 : 0;
                 bat.material.map = frames[(Math.floor(time * (12 + i)) + i * 3) % frames.length];
                 if (lastChirp !== pass && Math.abs(bat.position.x - cameraX) < 8 && passTime > .55) {
@@ -381,14 +455,15 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
                 light.intensity = flameStates[index] * 1.65;
                 water.uniforms.lightCenters.value[i].set(light.position.x, flameStates[index] * .69);
             });
+            const skullShift = Math.sin(time * .36) * .48;
+            floatingSkull.position.set(-1.5 + skullShift, waterLevel - .085 + Math.sin(time * 1.22) * .065,
+                waterCenterZ + .55 + Math.sin(time * .48) * .15);
+            floatingSkull.rotation.set(-.33 + Math.cos(time * .85) * .11, 0, Math.sin(time * .53) * .16);
             floatingBones.forEach(({ x, z, mesh }, index) => {
-                const phase = time * .83 + index * 2.66;
-                const drift = Math.sin(phase * .45);
-                mesh.position.set(x + drift * .84,
-                    waterLevel + .19 + Math.sin(phase) * .078,
-                    z + Math.cos(phase * .5) * .36);
-                mesh.rotation.set(-1.07 + Math.cos(phase) * .095,
-                    Math.sin(phase * .7) * .14, Math.sin(phase * .59) * .095);
+                const phase = time * .96 + index * 2.2;
+                mesh.position.set(x + skullShift + Math.sin(phase * .47) * .16,
+                    waterLevel + .027 + Math.sin(phase) * .023, z + Math.cos(phase * .52) * .13);
+                mesh.rotation.set(-Math.PI / 2, Math.sin(phase * .73) * .10, .41 - index * .62);
             });
             water.uniforms.time.value = time;
         },

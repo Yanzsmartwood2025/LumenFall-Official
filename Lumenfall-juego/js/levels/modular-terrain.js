@@ -155,34 +155,45 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
 
   function rockColumn(x0,x1,topY,raised,index){
     const width=x1-x0;
-    const chamfer=Math.min(.47,width*.23);
-    const lip=front-.04+Math.sin(index*2.4)*.17;
+    const lip=front-.02+Math.sin(index*2.4)*.14;
     const zInset=raised?.53:.34;
+    const grain=(n)=>Math.sin(index*7.43+n*3.71);
     const profile=[
-      [x0,topY,lip-.62],
-      [x0+chamfer,topY,lip-.11],
-      [x0+width*.51,topY,lip],
-      [x1-chamfer,topY,lip-.14],
-      [x1,topY,lip-.59],
-      [x1,topY,back+.39],
-      [x1-chamfer,topY,back],
-      [x0+chamfer,topY,back-.07],
-      [x0,topY,back+.32]
+      [x0,topY-.11,lip-.64],
+      ...Array.from({length:8},(_,i)=>{
+        const ratio=(i+1)/9;
+        const corner=Math.pow(Math.abs(ratio*2-1),4)*.43;
+        return [x0+width*ratio,topY-.035-Math.abs(grain(i+1))*.12,
+          lip-corner+grain(i+2)*.135];
+      }),
+      [x1,topY-.09,lip-.54],
+      [x1,topY,lip*.56+back*.44],
+      [x1,topY-.10,back+.42],
+      [x1-width*.18,topY-.04,back+.11+grain(11)*.10],
+      [x0+width*.48,topY-.08,back+grain(13)*.12],
+      [x0+width*.13,topY-.05,back+.13+grain(14)*.12],
+      [x0,topY-.10,back+.36],
+      [x0,topY,lip*.52+back*.48]
     ];
-    surface(batches[0],profile,0,2);
-    if(sheen) surface(batches[2],profile.map(([x,y,z])=>[x,y+.018,z]),0,2);
-
+    const crown=[(x0+x1)/2,topY,(lip+back)/2];
+    for(let i=0;i<profile.length;i++){
+      const cap=[crown,profile[i],profile[(i+1)%profile.length]];
+      surface(batches[0],cap,0,2);
+      if(sheen) surface(batches[2],cap.map(([x,y,z])=>[x,y+.018,z]),0,2);
+    }
     const bevel=profile.map(([x,y,z],i)=>[
-      x+(i<2||i>6 ? .05 : -.04), y-.21-(i%3)*.065, z+(i<=4 ? -.12 : .025)
+      x+(width/2+x0-x)*(.035+.026*grain(i+12)),
+      y-.17-Math.abs(grain(i+8))*.19,
+      z+(i<=9 ? -.12-.077*grain(i+19) : .035*grain(i+19))
     ]);
     const core=profile.map(([x,y,z],i)=>[
       x+(width/2+x0-x)*(raised?.19:.07),
       foundation,
-      z+(i<=4 ? -zInset-(i%3)*.14 : .08)
+      z+(i<=9 ? -zInset-(i%3)*.09 : .08)
     ]);
     for(let i=0;i<profile.length;i++){
       const j=(i+1)%profile.length;
-      const axis=i===4||i===8 ? 2 : 0;
+      const axis=i===9||i===10||i===15||i===16 ? 2 : 0;
       surface(batches[1],[bevel[i],bevel[j],profile[j],profile[i]],axis,1);
       surface(batches[1],[core[i],core[j],bevel[j],bevel[i]],axis,1);
     }
