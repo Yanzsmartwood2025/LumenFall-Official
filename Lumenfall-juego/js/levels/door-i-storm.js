@@ -2,7 +2,7 @@ import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
 
 // Time and emitters belong to this room; leaving it also removes the lights
 // and drops, without delayed callbacks that could flash in the next room.
-export function buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, onDrip, onThunder }) {
+export function buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, compactEffects, onDrip, onThunder }) {
     const layer = new THREE.Group();
     layer.name = 'door-i-storm';
     group.add(layer);
@@ -17,7 +17,7 @@ export function buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, onDrip, 
         const mesh = new THREE.LineSegments(geometry, material);
         mesh.frustumCulled = false;
         layer.add(mesh);
-        return { vertices, attribute, material };
+        return { vertices, attribute, material, geometry };
     };
     const writeStreak = (buffer, i, x, y, z, dx, dy) => {
         const p = i * 6;
@@ -28,7 +28,67 @@ export function buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, onDrip, 
         buffer[p + 4] = y + dy;
         buffer[p + 5] = z;
     };
-    const background = makeStreaks(85, 0x8099b3, .17);
+    const rainCount = compactEffects ? 46 : 72;
+    const background = makeStreaks(rainCount, 0x8099b3, .17);
+
+    // Two reusable strips per bolt give the core a visible halo at phone resolutions.
+    const makeBolt = (name, z, width, segments) => {
+        const bolt = new THREE.Group();
+        bolt.name = name;
+        bolt.position.z = z;
+        bolt.visible = false;
+        const layers = [
+            { scale: 2.8, color: 0x5d9cff, opacity: .22 },
+            { scale: 1, color: 0xd9edff, opacity: .91 }
+        ].map(({ scale, color, opacity }) => {
+            const geometry = own(new THREE.BufferGeometry());
+            const coords = new THREE.BufferAttribute(new Float32Array(segments * 18), 3);
+            coords.setUsage(THREE.DynamicDrawUsage);
+            geometry.setAttribute('position', coords);
+            const material = own(new THREE.MeshBasicMaterial({
+                color, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending
+            }));
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.frustumCulled = false;
+            bolt.add(mesh);
+            return { coords, material, halfWidth: width * scale, opacity };
+        });
+        layer.add(bolt);
+        return {
+            place(x, y, seed, length) {
+                bolt.position.x = x;
+                bolt.position.y = y;
+                for (const { coords, halfWidth } of layers) {
+                    let previousX = 0;
+                    for (let i = 0; i < segments; i++) {
+                        const a = -length * i / segments;
+                        const b = -length * (i + 1) / segments;
+                        const nextX = Math.sin(i * 3.01 + seed) * .88
+                            + Math.sin(i * 1.62 + seed * 2) * .76 + i * .071;
+                        const w = halfWidth * (1 - .56 * i / segments);
+                        const v = i * 6;
+                        coords.setXYZ(v, previousX - w, a, 0);
+                        coords.setXYZ(v + 1, previousX + w, a, 0);
+                        coords.setXYZ(v + 2, nextX - w, b, 0);
+                        coords.setXYZ(v + 3, nextX - w, b, 0);
+                        coords.setXYZ(v + 4, previousX + w, a, 0);
+                        coords.setXYZ(v + 5, nextX + w, b, 0);
+                        previousX = nextX;
+                    }
+                    coords.needsUpdate = true;
+                }
+            },
+            flash(energy) {
+                bolt.visible = energy > .034;
+                if (bolt.visible) {
+                    for (const entry of layers) entry.material.opacity = entry.opacity * energy;
+                }
+            }
+        };
+    };
+    const rearBolt = makeBolt('door-i-rear-lightning', laneZ - 12.4, .060, 14);
+    const nearBolt = makeBolt('door-i-front-lightning', laneZ + 2.58, .035, 9);
     const drips = [
         [-25.8, laneZ - .65], [-17.6, laneZ - .78], [-12.6, laneZ + .24],
         [-7.9, laneZ + 2.42], [-4.4, laneZ - .53], [0.8, laneZ + 2.64],
@@ -67,13 +127,19 @@ export function buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, onDrip, 
     let splashEnergy = 0;
 
     return {
-        update(dt, cameraX) {
+        update(dt, view) {
+            const cameraX = view.x;
             time += dt;
             soundCooldown = Math.max(0, soundCooldown - dt);
             const stormAge = time - lightning;
             if (stormAge >= 0 && thunderAt === Infinity && stormAge < .42) {
                 thunderAt = lightning + ((flashes % 3 === 1) ? .25 : .72);
                 strong = flashes % 3 === 1;
+                const side = flashes % 2 ? -1 : 1;
+                rearBolt.place(cameraX + side * view.halfWidth(laneZ - 12.4) * .3,
+                    view.y + 12, flashes * 2.15, 21);
+                if (strong) nearBolt.place(cameraX - side * view.halfWidth(laneZ + 2.58) * .60,
+                    view.y + 5.2, flashes + 2.15, 5.65);
             }
             if (time >= thunderAt) {
                 onThunder?.(strong);
@@ -85,43 +151,51 @@ export function buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, onDrip, 
                 Math.exp(-stormAge * 17) * .9 +
                 (stormAge >= .105 ? .52 * Math.exp(-(stormAge - .105) * 19) : 0)
             );
+            rearBolt.flash(illumination);
+            nearBolt.flash(strong ? illumination * .49 : 0);
             flashLight.intensity = illumination * (strong ? 1.32 : .84);
             background.material.opacity = .16 + illumination * .19;
-            for (let i = 0; i < background.vertices.length / 6; i++) {
+            const rainZ = laneZ - 10.4;
+            const rainRange = view.halfWidth(rainZ);
+            let rainIndex = 0;
+            for (let i = 0; i < rainCount; i++) {
                 const phase = (time * (1.1 + i % 5 * .07) + i * .618) % 1;
                 const x = ((i * 13.13) % 60) - 30 + (phase - .5) * 2.65 + cameraX * .14;
+                if (Math.abs(x - cameraX) > rainRange) continue;
                 const y = 17.4 - phase * 18;
-                const z = laneZ - 10.4 + i % 6 * .73;
+                const z = rainZ + i % 6 * .73;
                 const size = .5 + (i % 6) * .16;
-                writeStreak(background.vertices, i, x, y, z, -size * .24, size);
+                writeStreak(background.vertices, rainIndex++, x, y, z, -size * .24, size);
             }
+            background.geometry.setDrawRange(0, rainIndex * 2);
             background.attribute.needsUpdate = true;
 
             let closest = null;
+            let dripIndex = 0;
             drips.forEach((drip, i) => {
                 const cycle = Math.floor((time + drip.phase) / drip.interval);
                 const phase = (time + drip.phase) % drip.interval;
                 const fall = drip.interval * .75;
-                const progress = Math.min(1, phase / fall);
-                const flight = phase < fall;
-                const y = drip.floor + drip.height * (1 - progress * progress);
-                writeStreak(drippingStreaks.vertices, i, drip.x, y, drip.z, 0,
-                    flight ? .20 + progress * .7 : 0);
+                const distance = Math.abs(drip.x - cameraX);
+                const visible = distance <= view.halfWidth(drip.z);
                 const ring = splashes[i];
                 const age = phase - fall;
-                ring.visible = !flight && age < .31;
+                ring.visible = visible && age >= 0 && age < .31;
+                if (visible && age < 0) {
+                    const progress = phase / fall;
+                    const y = drip.floor + drip.height * (1 - progress * progress);
+                    writeStreak(drippingStreaks.vertices, dripIndex++, drip.x, y, drip.z, 0, .20 + progress * .7);
+                }
                 if (ring.visible) {
                     ring.scale.setScalar(.085 + age * (drip.floor === waterLevel ? 1.65 : 1.12));
                     ring.material.opacity = .63 * (1 - age / .31);
-                    if (drip.cycle !== cycle) {
-                        drip.cycle = cycle;
-                        const distance = Math.abs(drip.x - cameraX);
-                        if (distance < 11 && (!closest || distance < closest.distance)) {
-                            closest = { drip, distance };
-                        }
-                    }
+                }
+                if (age >= 0 && age < .31 && drip.cycle !== cycle) {
+                    drip.cycle = cycle;
+                    if (distance < 11 && (!closest || distance < closest.distance)) closest = { drip, distance };
                 }
             });
+            drippingStreaks.geometry.setDrawRange(0, dripIndex * 2);
             drippingStreaks.attribute.needsUpdate = true;
             splashEnergy *= Math.exp(-dt * 18);
             if (closest && soundCooldown === 0) {

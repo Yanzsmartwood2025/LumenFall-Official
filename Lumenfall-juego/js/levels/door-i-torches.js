@@ -14,17 +14,20 @@ export function buildDoorITorches(THREE, group, sites, flameMaterial, own) {
     const first = new THREE.Vector3();
     const last = new THREE.Vector3();
     const axis = new THREE.Vector3(0, 1, 0);
+    const hardware = [];
 
     const batch = (geometry, material, poses) => {
         const mesh = new THREE.InstancedMesh(own(geometry), material, poses.length);
-        poses.forEach((pose, index) => {
+        const matrices = poses.map(pose => {
             fixture.position.copy(pose.position);
             fixture.scale.copy(pose.scale);
             fixture.quaternion.copy(pose.rotation);
             fixture.updateMatrix();
-            mesh.setMatrixAt(index, fixture.matrix);
+            return fixture.matrix.clone();
         });
         mesh.frustumCulled = false;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        hardware.push({ mesh, matrices, partsPerTorch: poses.length / sites.length });
         group.add(mesh);
     };
     const pose = (x, y, z, rotation = new THREE.Quaternion(), scale = new THREE.Vector3(1, 1, 1)) => ({
@@ -55,10 +58,34 @@ export function buildDoorITorches(THREE, group, sites, flameMaterial, own) {
     batch(new THREE.SphereGeometry(.29, 8, 5), coals,
         sites.map(({ x, y, z }) => pose(x, y - .12, z + .65, undefined, new THREE.Vector3(1, .53, 1))));
 
-    return sites.map(({ x, y, z }) => {
+    const flames = sites.map(({ x, y, z }) => {
         const flame = new THREE.Sprite(flameMaterial);
         flame.position.set(x, y + .48, z + .67);
         group.add(flame);
         return flame;
     });
+    let previousMask = -1;
+    return {
+        flames,
+        updateHardware(view) {
+            let mask = 0;
+            sites.forEach(({ x, z }, index) => {
+                if (Math.abs(group.position.x + x - view.x) <= view.halfWidth(z) + 1) mask |= 1 << index;
+            });
+            if (mask === previousMask) return;
+            previousMask = mask;
+            for (const { mesh, matrices, partsPerTorch } of hardware) {
+                let count = 0;
+                for (let i = 0; i < sites.length; i++) {
+                    if (!(mask & (1 << i))) continue;
+                    for (let j = 0; j < partsPerTorch; j++) {
+                        mesh.setMatrixAt(count++, matrices[i * partsPerTorch + j]);
+                    }
+                }
+                mesh.count = count;
+                mesh.visible = count > 0;
+                mesh.instanceMatrix.needsUpdate = true;
+            }
+        }
+    };
 }

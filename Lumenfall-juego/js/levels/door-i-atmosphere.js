@@ -1,3 +1,4 @@
+import { buildDoorIForeground } from './door-i-foreground.js';
 import { buildDoorIStorm } from './door-i-storm.js';
 import { buildDoorITorches } from './door-i-torches.js';
 import { createDoorIWaterMaterial } from './door-i-water.js';
@@ -6,7 +7,7 @@ import { DOOR_I, DOOR_I_FRONT_DEPTH, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, FOOT_OFFS
 const ART = 'assets/textures/door-i/';
 const FREE_TORCHES = [-8, 3, 13, 22];
 
-export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onBatPass, onDrip, onThunder }) {
+export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, compactEffects, onBatPass, onDrip, onThunder }) {
     const group = new THREE.Group();
     group.name = 'door-i-atmosphere';
     const resources = new Set();
@@ -62,8 +63,9 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     const rearProps = new THREE.Group();
     rearProps.name = 'door-i-rear-fixtures';
     group.add(rearProps);
+    const chainMap = texture(ART + 'chain.webp');
     const iron = own(new THREE.MeshStandardMaterial({
-        map: texture(ART + 'chain.webp'), alphaTest: .48, side: THREE.DoubleSide,
+        map: chainMap, alphaTest: .48, side: THREE.DoubleSide,
         roughness: .58, emissive: 0x1e1914, emissiveIntensity: .56
     }));
     const anchorMetal = own(new THREE.MeshStandardMaterial({
@@ -239,20 +241,23 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
             groundAt(x) - FOOT_OFFSET + height / 2 - .02, laneZ - .67);
         bones.scale.x = facing;
     }
+    const instanceWindows = [];
     const dummy = new THREE.Object3D();
     const instances = (geometry, material, entries, rotation) => {
         const mesh = new THREE.InstancedMesh(own(geometry), material, entries.length);
-        entries.forEach(([x, y, z, sx, sy, sz], i) => {
+        const sorted = entries.map(([x, y, z, sx, sy, sz]) => {
             dummy.position.set(x, y, z);
             dummy.scale.set(sx, sy, sz);
             dummy.rotation.set(0, rotation * (random() - .5), rotation * (random() - .5));
             dummy.updateMatrix();
-            mesh.setMatrixAt(i, dummy.matrix);
             const shade = .72 + random() * .28;
-            mesh.setColorAt(i, new THREE.Color(shade, shade, shade));
-        });
-        // r128 computes bounds from the source geometry rather than the instances.
+            return { x, matrix: dummy.matrix.clone(), color: new THREE.Color(shade, shade, shade) };
+        }).sort((a, b) => a.x - b.x);
+        // Three r128 only has bounds for the source geometry. Repack the nearby
+        // instances when the window crosses an instance rather than drawing all.
         mesh.frustumCulled = false;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        instanceWindows.push({ mesh, entries: sorted, start: -1, end: -1 });
         group.add(mesh);
     };
     const outline = new THREE.Shape();
@@ -266,7 +271,10 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     instances(rockGeometry, stone, stones, .28);
     const waterLevel = -2.10;
     const waterCenterZ = laneZ + 2.99;
-    const storm = buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, onDrip, onThunder });
+    const storm = buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, compactEffects, onDrip, onThunder });
+    const foreground = buildDoorIForeground(THREE, group, own, {
+        laneZ, chainMap, rootsMap: texture(ART + 'hanging-roots.webp')
+    });
     const water = own(createDoorIWaterMaterial(THREE, scenery.map));
     const channel = plane(56, 4.85, water, 0, waterLevel, waterCenterZ);
     channel.rotation.x = -Math.PI / 2;
@@ -283,7 +291,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
 
     // Occasional low-contrast motes give the moving air some depth.
     const moteGeometry = own(new THREE.BufferGeometry());
-    const motePositions = Array.from({ length: 30 }, () => [(random() - .5) * 56, 3 + random() * 7, laneZ - 5 - random() * 3]).flat();
+    const motePositions = Array.from({ length: compactEffects ? 16 : 30 }, () => [(random() - .5) * 56, 3 + random() * 7, laneZ - 5 - random() * 3]).flat();
     moteGeometry.setAttribute('position', new THREE.Float32BufferAttribute(motePositions, 3));
     const moteMaterial = own(new THREE.ShaderMaterial({
         uniforms: { time: { value: 0 } },
@@ -332,8 +340,10 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     const flameMaterial = own(new THREE.SpriteMaterial({
         map: fireMap, color: 0x459cff, blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    const flames = buildDoorITorches(THREE, group, torchSites, flameMaterial, own);
-    const rearFlames = buildDoorITorches(THREE, rearProps, rearSites, flameMaterial, own);
+    const torches = buildDoorITorches(THREE, group, torchSites, flameMaterial, own);
+    const rearTorches = buildDoorITorches(THREE, rearProps, rearSites, flameMaterial, own);
+    const flames = torches.flames;
+    const rearFlames = rearTorches.flames;
     // Two lights are reused for the nearest flames. They illuminate the real
     // terrain and chain materials without rebuilding shadow maps each frame.
     const lights = [0, 1].map(() => {
@@ -347,19 +357,53 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
 
     return {
         maps: { topMap: tread, topNormalMap: floorNormal, sideMap: masonry },
-        update(dt, cameraX) {
+        update(dt, view) {
             time += dt;
-            stormLight.value = storm.update(dt, cameraX);
+            const cameraX = view.x;
+            const mainRange = view.halfWidth(laneZ);
+            const rearRange = view.halfWidth(rearZ);
+            const visible = (x, radius, range = mainRange) => Math.abs(x - cameraX) <= range + radius;
+            stormLight.value = storm.update(dt, view);
+            foreground.update(time, view);
+            const rockRange = view.halfWidth(laneZ - 4) + 2;
+            for (const batch of instanceWindows) {
+                const { mesh, entries } = batch;
+                let start = 0;
+                let end = entries.length;
+                while (start < end && entries[start].x < cameraX - rockRange) start++;
+                while (end > start && entries[end - 1].x > cameraX + rockRange) end--;
+                if (start === batch.start && end === batch.end) continue;
+                batch.start = start;
+                batch.end = end;
+                mesh.count = end - start;
+                for (let i = start; i < end; i++) {
+                    mesh.setMatrixAt(i - start, entries[i].matrix);
+                    mesh.setColorAt(i - start, entries[i].color);
+                }
+                mesh.instanceMatrix.needsUpdate = true;
+                if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+            }
             moteMaterial.uniforms.time.value = time;
             backdrop.position.x = cameraX * .24;
             rearProps.position.x = backdrop.position.x;
+            torches.updateHardware(view);
+            rearTorches.updateHardware(view);
             rearFlames.forEach((flame, index) => {
+                const worldX = backdrop.position.x + rearSites[index].x;
+                flame.visible = visible(worldX, 1.5, rearRange);
+                if (!visible(worldX, 10, rearRange)) {
+                    rearGlow.value[index].z = 0;
+                    return;
+                }
                 const intensity = .88 + .13 * Math.sin(time * 12.75 + index * 2) + .085 * Math.sin(time * 24 + index);
                 flame.scale.set(1.65 * intensity, 2.05 * intensity, 1);
-                rearGlow.value[index].set(backdrop.position.x + rearSites[index].x,
+                rearGlow.value[index].set(worldX,
                     rearSites[index].y + .4, intensity);
             });
-            chains.forEach((chain, i) => { chain.rotation.z = Math.sin(time * .77 + i) * (.034 + Math.sin(time * .44) * .016); });
+            chains.forEach((chain, i) => {
+                chain.visible = visible(chain.position.x + rearProps.position.x, 1.5, rearRange);
+                if (chain.visible) chain.rotation.z = Math.sin(time * .77 + i) * (.034 + Math.sin(time * .44) * .016);
+            });
             const passInterval = 14;
             const pass = Math.floor(time / passInterval);
             const passTime = time % passInterval;
@@ -378,9 +422,12 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
                 const flight = Math.sin(progress * Math.PI);
                 const foreground = i === 0 && pass % 2 === 1;
                 const x = direction * (progress * 66 - 33);
+                const z = foreground ? laneZ + 2.35 + flight * 1.3 : laneZ - 7.4 + flight * 3.1;
+                bat.visible = visible(x, 2.5, view.halfWidth(z));
+                if (!bat.visible) return;
                 const y = foreground ? 5.85 + Math.sin(time * 2.3) * .66
                     : 7.8 + i * 1.03 + Math.sin(time * 2.6 + i) * .65;
-                bat.position.set(x, y, foreground ? laneZ + 2.35 + flight * 1.3 : laneZ - 7.4 + flight * 3.1);
+                bat.position.set(x, y, z);
                 const size = foreground ? 1.65 + flight * .82 : 1.62 + flight * .68 - i * .17;
                 bat.scale.set(size * 1.36, size * 1.09, 1);
                 bat.renderOrder = foreground ? 12 : 0;
@@ -394,11 +441,15 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
             const frame = Math.floor(time * 20) % 16;
             fireMap.offset.set((frame % 8) / 8, frame < 8 ? .5 : 0);
             flames.forEach((flame, i) => {
+                flame.visible = visible(flame.position.x, 2, view.halfWidth(flame.position.z));
+                if (!flame.visible) {
+                    flameStates[i] = 0;
+                    return;
+                }
                 const cycle = (time + i * 3.13) % 19;
                 const ignition = .75 + .25 * Math.max(0, Math.min(1, cycle, 17.5 - cycle));
                 const power = ignition * (1.95 + .32 * Math.sin(time * 17 + i) + .23 * Math.sin(time * 31));
                 flameStates[i] = power;
-                flame.visible = power > .01;
                 flame.scale.set(1.55 * ignition, (1.5 + power * .25) * ignition, 1);
             });
             let first = -1, second = -1;
@@ -419,10 +470,15 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
                 water.uniforms.lightCenters.value[i].set(light.position.x, flameStates[index] * .69);
             });
             const skullShift = Math.sin(time * .36) * .48;
-            floatingSkull.position.set(-1.5 + skullShift, waterLevel - .085 + Math.sin(time * 1.22) * .065,
-                waterCenterZ + .55 + Math.sin(time * .48) * .15);
-            floatingSkull.rotation.set(-.33 + Math.cos(time * .85) * .11, 0, Math.sin(time * .53) * .16);
+            floatingSkull.visible = visible(-1.5, 1.5);
+            if (floatingSkull.visible) {
+                floatingSkull.position.set(-1.5 + skullShift, waterLevel - .085 + Math.sin(time * 1.22) * .065,
+                    waterCenterZ + .55 + Math.sin(time * .48) * .15);
+                floatingSkull.rotation.set(-.33 + Math.cos(time * .85) * .11, 0, Math.sin(time * .53) * .16);
+            }
             floatingBones.forEach(({ x, z, mesh }, index) => {
+                mesh.visible = visible(x, 1.5);
+                if (!mesh.visible) return;
                 const phase = time * .96 + index * 2.2;
                 mesh.position.set(x + skullShift + Math.sin(phase * .47) * .16,
                     waterLevel + .027 + Math.sin(phase) * .023, z + Math.cos(phase * .52) * .13);

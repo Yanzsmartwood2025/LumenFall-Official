@@ -6,6 +6,7 @@ export const JOZIEL_WALL_RADIUS=1.12;
 export const DOOR_I_GATE_X=-20.5;
 export const DOOR_I_GATE_DEPTH=-3.7;
 const EPS=.0001,MAX_STEP=.55;
+const FOUNDATION_Y = -3.2;
 export const DOOR_I=Object.freeze({
   "entryX": -24,
   "minX": -28,
@@ -121,6 +122,35 @@ export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout
  }
  return {x,y,landed:false,blocked};
 }
+// Trace against the same solid profile that supports the character. The
+// returned fraction is also used to place the impact sprite at first contact.
+export function traceDoorITerrain(x, y, endX, endY, radius = 0) {
+  const dx = endX - x;
+  const dy = endY - y;
+  const left = DOOR_I.minX + radius;
+  const right = DOOR_I.maxX - radius;
+  let first = Infinity;
+  if (x < left || x > right) return 0;
+  if (dx < 0 && endX <= left) first = (left - x) / dx;
+  if (dx > 0 && endX >= right) first = (right - x) / dx;
+
+  for (const column of COLUMNS) {
+    const minX = column.x0 - radius;
+    const maxX = column.x1 + radius;
+    const minY = FOUNDATION_Y - radius;
+    const maxY = column.y - FOOT_OFFSET + radius;
+    if (Math.min(x, endX) > maxX || Math.max(x, endX) < minX
+      || Math.min(y, endY) > maxY || Math.max(y, endY) < minY) continue;
+    const enterX = dx ? ((dx > 0 ? minX : maxX) - x) / dx : -Infinity;
+    const exitX = dx ? ((dx > 0 ? maxX : minX) - x) / dx : Infinity;
+    const enterY = dy ? ((dy > 0 ? minY : maxY) - y) / dy : -Infinity;
+    const exitY = dy ? ((dy > 0 ? maxY : minY) - y) / dy : Infinity;
+    const entry = Math.max(0, enterX, enterY);
+    if (entry <= Math.min(1, exitX, exitY)) first = Math.min(first, entry);
+  }
+  return first === Infinity ? null : first;
+}
+
 export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2, layout=DOOR_I, sheen=true}={}) {
   const group=new THREE.Group(); group.name='door-i-modular-terrain';
   const owned=[];
@@ -134,7 +164,7 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
   const batches=[{p:[],n:[],uv:[]},{p:[],n:[],uv:[]},{p:[],n:[],uv:[]}];
   const front=laneZ+DOOR_I_FRONT_DEPTH;
   const back=laneZ-4;
-  const foundation=-3.2;
+  const foundation=FOUNDATION_Y;
 
   function surface(batch, points, across, down){
     const u=points.map(p=>p[across]/3);
@@ -209,8 +239,10 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
     }
   }
 
+  const spans=[];
   const upperIds=new Set(layout.upper.map(section=>section.id));
   solidColumns(layout).forEach((column,index)=>{
+    const starts=batches.map(batch=>batch.p.length/3);
     const width=column.x1-column.x0;
     const count=Math.ceil(width/4.7);
     for(let slice=0;slice<count;slice++){
@@ -218,8 +250,10 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
       const x1=column.x0+width*(slice+1)/count;
       rockColumn(x0,x1,column.y-FOOT_OFFSET,upperIds.has(column.id),index+slice);
     }
+    spans.push({x0:column.x0,x1:column.x1,starts,ends:batches.map(batch=>batch.p.length/3)});
   });
   // The only extra visible passes are these two opaque batches and one coat.
+  const meshes=[];
   [top,side,coat].forEach((mat,i)=>{
     const a=batches[i]; if(!a.p.length)return;
     const g=new THREE.BufferGeometry();
@@ -229,8 +263,24 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
     g.computeBoundingSphere(); owned.push(g);
     const mesh=new THREE.Mesh(g,mat);mesh.name=['stone-tops','stone-sides','wet-coat'][i];
     mesh.receiveShadow=i!==2; mesh.castShadow=false;
+    meshes.push({mesh,index:i});
     group.add(mesh);
   });
   scene.add(group);
-  return {group,dispose(){scene.remove(group);owned.forEach(r=>r.dispose());}};
+  return {
+    group,
+    update(left, right) {
+      const first=spans.find(span=>span.x1>=left);
+      let last;
+      for(let i=spans.length-1;i>=0;i--){
+        if(spans[i].x0<=right){last=spans[i];break;}
+      }
+      for(const {mesh,index} of meshes){
+        const count=first&&last ? last.ends[index]-first.starts[index] : 0;
+        mesh.visible=count>0;
+        if(count>0) mesh.geometry.setDrawRange(first.starts[index],count);
+      }
+    },
+    dispose(){scene.remove(group);owned.forEach(r=>r.dispose());}
+  };
 }

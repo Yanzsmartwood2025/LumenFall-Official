@@ -1,5 +1,5 @@
 // --- src/game.js (Lógica Principal) ---
-import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, buildTerrain } from './levels/modular-terrain.js';
+import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, traceDoorITerrain, buildTerrain } from './levels/modular-terrain.js';
 import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
 import { terrainPreview } from './levels/door-i-preview.js';
 
@@ -28,12 +28,22 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const CHARACTER_SPRITE_WIDTH = 4.2;
         const CHARACTER_SPRITE_HEIGHT = 4.2;
 
+        // Palm coordinates in the aligned 192 px attack cells, at release.
+        const SHOT_RELEASE = {
+            left: { frame: 2, x: 27, y: 97 },
+            right: { frame: 5, x: 153, y: 94 }
+        };
+        const IDLE_GESTURE_DELAY = 4;
+        const IDLE_GESTURE_FRAME_SECONDS = .15;
+        const IDLE_GESTURE_FRAMES = 8;
+
         const assetUrls = {
             runningSprite: 'assets/sprites/aligned/joziel-run-right.webp',
             runningBackSprite: 'assets/sprites/aligned/joziel-run-left.webp',
             runningShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Sombra-correr_128.jpg',
             idleSprite: 'assets/sprites/aligned/joziel-idle-right.webp',
             idleBackSprite: 'assets/sprites/aligned/joziel-idle-left.webp',
+            idleGestureSprite: 'assets/sprites/aligned/joziel-idle-gesture.webp',
             idleShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Idle-sombra_128.jpg',
             attackSprite: 'assets/sprites/aligned/joziel-shoot-right.webp',
             attackBackSprite: 'assets/sprites/aligned/joziel-shoot-left.webp',
@@ -284,6 +294,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         };
 
         const textureLoader = new THREE.TextureLoader();
+        const sparkMap = textureLoader.load(assetUrls.sparkParticle);
         const textureCache = new Map();
         const enemySoundLimiter = new Map();
         const enemyVoicePools = new Map();
@@ -477,11 +488,26 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         let isLightningActive = false;
 
 
-        function getCameraActiveXRange(buffer = 12) {
-            const distance = Math.abs(camera.position.z);
+        function getCameraActiveXRange(buffer = 12, depth = 0) {
+            const distance = Math.abs(camera.position.z - depth);
             const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * distance / Math.max(camera.zoom || 1, 0.001);
             const visibleWidth = visibleHeight * camera.aspect;
             return (visibleWidth / 2) + buffer;
+        }
+
+        const doorIView = {
+            x: 0,
+            y: 0,
+            halfWidth: depth => getCameraActiveXRange(2.5, depth)
+        };
+
+        function updateDoorIView(dt) {
+            if (!doorIAtmosphere) return;
+            doorIView.x = camera.position.x;
+            doorIView.y = camera.position.y;
+            const terrainRange = doorIView.halfWidth(GAMEPLAY_LANE_Z - 4);
+            modularTerrain.update(doorIView.x - terrainRange, doorIView.x + terrainRange);
+            doorIAtmosphere.update(dt, doorIView);
         }
 
         function isObjectNearActiveView(object, buffer = 12) {
@@ -1480,7 +1506,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             });
             const elapsed = clock.getDelta();
             const deltaTime = Math.min(elapsed, 0.05);
-            doorIAtmosphere?.update(deltaTime, camera.position.x);
             if (doorIAtmosphere && !isPaused && !window.isCinematic && audioContext.state === 'running') {
                 if (!audioSources.door_i_wind) playAudio('door_i_wind', true, 1, .18);
                 if (!audioSources.door_i_rain) playAudio('door_i_rain', true, 1, .26);
@@ -1506,6 +1531,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         allFlames.splice(i, 1);
                     }
                 }
+                updateDoorIView(deltaTime);
                 renderer.render(scene, camera);
                 return;
             }
@@ -1694,6 +1720,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
+            updateDoorIView(deltaTime);
             renderer.render(scene, camera);
         }
 
@@ -1864,7 +1891,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         async function preloadAssets() {
             mountRendererToCanvasRoot();
-            const textureUrls = Object.values(assetUrls);
+            const mainDungeonTextures = new Set(['floorTexture', 'wallTexture', 'torchTexture', 'dustParticle']);
+            const textureUrls = Object.entries(assetUrls)
+                .filter(([name]) => !terrainPreview || !mainDungeonTextures.has(name))
+                .map(([, url]) => url);
             const total = preloadAudioList.length + textureUrls.length;
             let loaded = 0;
 
@@ -2598,6 +2628,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.runningBackTexture = textureLoader.load(assetUrls.runningBackSprite);
                 this.idleTexture = textureLoader.load(assetUrls.idleSprite);
                 this.idleBackTexture = textureLoader.load(assetUrls.idleBackSprite);
+                this.idleGestureTexture = textureLoader.load(assetUrls.idleGestureSprite);
+                this.idleGestureTexture.repeat.set(.25, .5);
                 this.attackTexture = textureLoader.load(assetUrls.attackSprite);
                 this.attackBackTexture = textureLoader.load(assetUrls.attackBackSprite);
                 this.jumpTexture = textureLoader.load(assetUrls.jumpSprite);
@@ -2606,7 +2638,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 // Configuración de Filtros (Pixel Art)
                 [this.runningTexture, this.runningBackTexture, this.idleTexture, this.idleBackTexture,
-                 this.attackTexture, this.jumpTexture, this.jumpBackTexture, this.chargingTexture].forEach(tex => {
+                 this.attackTexture, this.jumpTexture, this.jumpBackTexture, this.chargingTexture, this.idleGestureTexture].forEach(tex => {
                     tex.magFilter = THREE.NearestFilter;
                     tex.minFilter = THREE.NearestFilter;
                 });
@@ -2722,8 +2754,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             // Idle State Variables
             this.idleTimer = 0;
-            this.idleAnimTimer = 0;
-            this.isPlayingSpecialIdle = false;
+            this.gestureFrame = -1;
+            this.pendingShot = null;
 
             // Flash State (Impact)
             this.flashTimer = 0;
@@ -2748,7 +2780,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.jumpInputReceived = false;
                 this.shootCooldown = 0;
                 this.shootCooldownDuration = 0.5;
-                this.shootingTimer = 0;
+
 
                 this.maxHealth = 100;
                 this.health = this.maxHealth;
@@ -2838,7 +2870,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
             const mat = new THREE.PointsMaterial({
-                map: textureLoader.load(assetUrls.sparkParticle),
+                map: sparkMap,
                 color: 0x00FFFF,
                 size: 0.5,
                 transparent: true,
@@ -2983,24 +3015,28 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (this.power < powerCost || this.shootCooldown > 0) return;
                 this.power -= powerCost;
                 this.powerBarFill.style.width = `${(this.power / this.maxPower) * 100}%`;
-                if (this.shootCooldown > 0) return;
                 vibrateGamepad(50, 0.5, 0.5);
-                playAudio('fireball_cast', false, 0.9 + Math.random() * 0.2, 0.5, 0.4);
                 playAudio('attack_voice', false, 0.9 + Math.random() * 0.2);
 
-        const spawnX = this.isFacingLeft ? -1.5 : 1.5;
-        const spawnY = 2.8; // Hand height from feet
-        const startPosition = this.mesh.position.clone().add(new THREE.Vector3(spawnX, spawnY, 0)); // Z=0
-
-                let direction = new THREE.Vector2(this.isFacingLeft ? -1 : 1, 0);
-                if (aimVector && Math.abs(aimVector.y) > 0.3) {
-                    direction.y = aimVector.y;
-                }
-                direction.normalize();
-                allProjectiles.push(new Projectile(scene, startPosition, direction));
+                const direction = new THREE.Vector2(this.isFacingLeft ? -1 : 1, 0);
+                if (aimVector && Math.abs(aimVector.y) > 0.3) direction.y = aimVector.y;
+                const release = this.isFacingLeft ? SHOT_RELEASE.left : SHOT_RELEASE.right;
+                this.pendingShot = { direction: direction.normalize(), release };
                 this.shootCooldown = this.shootCooldownDuration;
                 this.currentState = 'shooting';
-                this.currentFrame = -1; // Will start at 0 next update
+                this.currentFrame = release.frame - 2;
+                this.lastFrameTime = 0;
+            }
+
+            releaseShot() {
+                const { direction, release } = this.pendingShot;
+                const position = this.mesh.position.clone();
+                position.x += (release.x / 192 - .5) * CHARACTER_SPRITE_WIDTH * PLAYER_SCALE;
+                position.y += (1 - release.y / 192) * CHARACTER_SPRITE_HEIGHT * PLAYER_SCALE
+                    - GAMEPLAY_LANE_FOOT_Y;
+                allProjectiles.push(new Projectile(scene, position, direction));
+                this.pendingShot = null;
+                playAudio('fireball_cast', false, 0.9 + Math.random() * 0.2, 0.5, 0.4);
             }
 
             create3DProxy() {
@@ -3074,8 +3110,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (this.shootCooldown > 0) {
                     this.shootCooldown -= deltaTime;
                 }
-                // Shooting state is now controlled by animation completion, not timer
-                // if (this.shootingTimer > 0) { ... }
 
                 const joyX = controls.joyVector.x;
                 const joyY = controls.joyVector.y;
@@ -3173,7 +3207,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     this.mesh.position.y=support.y;
                     if(support.blocked)this.velocity.x=0;
                 }
-                if(modular && !support.landed && wasGrounded){this.isGrounded=false;this.isJumping=true;this.velocity.y=0;this.currentState='jumping';this.currentFrame=-1;}
+                if (modular && !support.landed && wasGrounded) {
+                    this.isGrounded = false;
+                    this.isJumping = true;
+                    this.velocity.y = 0;
+                    if (this.currentState !== 'shooting') {
+                        this.currentState = 'jumping';
+                        this.currentFrame = -1;
+                    }
+                }
                 if (support.landed) {
                     this.mesh.position.y = support.y;
                     if (!this.isGrounded) {
@@ -3182,11 +3224,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         this.velocity.y = 0;
                         const isMovingInput = Math.abs(controls.joyVector.x) > 0.1;
                         const isJumpingInput = controls.joyVector.y > 0.5;
-                        if (isMovingInput || isJumpingInput) {
-                             this.currentState = 'idle';
-                        } else {
-                             this.currentState = 'landing';
-                             this.currentFrame = -1;
+                        if (this.currentState !== 'shooting') {
+                            this.currentState = isMovingInput || isJumpingInput ? 'idle' : 'landing';
+                            this.currentFrame = -1;
                         }
                     }
                 }
@@ -3224,6 +3264,29 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.auraMesh.visible = false;
             }
             // -------------------------
+
+                if (this.currentState === 'idle' && this.isGrounded && !isMoving
+                    && joyY <= .5 && !controls.attackHeld && Math.abs(this.velocity.x) < .012) {
+                    this.idleTimer += deltaTime;
+                } else {
+                    this.idleTimer = 0;
+                }
+                const elapsedGesture = this.idleTimer - IDLE_GESTURE_DELAY;
+                const gestureFrame = Math.floor(elapsedGesture / IDLE_GESTURE_FRAME_SECONDS);
+                if (gestureFrame >= 0 && gestureFrame < IDLE_GESTURE_FRAMES) {
+                    if (this.gestureFrame !== gestureFrame) {
+                        const texture = this.idleGestureTexture;
+                        texture.offset.set((gestureFrame % 4) / 4, gestureFrame < 4 ? .5 : 0);
+                        this.standardMaterial.map = texture;
+                        if (this.flashMesh.visible) this.flashMesh.material.map = texture;
+                        this.gestureFrame = gestureFrame;
+                    }
+                    return;
+                }
+                if (this.gestureFrame >= 0) {
+                    this.gestureFrame = -1;
+                    this.lastFrameTime = 0;
+                }
 
                 const currentAnimSpeed = this.currentState === 'idle' ? 180
                     : this.currentState === 'jumping' || this.currentState === 'landing' ? 70
@@ -3280,6 +3343,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         cols = left ? 6 : 4;
                         rows = left ? 1 : 2;
                         this.currentFrame++;
+                        if (this.pendingShot && this.currentFrame === this.pendingShot.release.frame) this.releaseShot();
                         finished = this.currentFrame === cols * rows - 1;
                         break;
                     case 'charging':
@@ -3310,7 +3374,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.standardMaterial.map = texture;
                 if (this.flashMesh.visible) this.flashMesh.material.map = texture;
                 if (finished) {
-                    this.currentState = 'idle';
+                    this.currentState = this.isGrounded ? 'idle' : 'jumping';
                     this.currentSequenceIndex = -1;
                     this.currentFrame = -1;
                 }
@@ -3439,6 +3503,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Dummy Mesh to satisfy main loop 'scene.remove(projectile.mesh)'
                 this.mesh = new THREE.Object3D();
                 this.scene.add(this.mesh);
+            }
+
+            cleanup() {
+                this.container.remove();
+                this.scene.remove(this.mesh);
             }
 
             updateSpriteFrame() {
@@ -3570,7 +3639,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         const floorGeometry = new THREE.PlaneGeometry(playableAreaWidth, roomDepth);
         const floorMaterial = new THREE.MeshStandardMaterial({
-            map: textureLoader.load(assetUrls.floorTexture),
             roughness: 0.55,
             metalness: 0.08,
             emissive: 0x071422,
@@ -3579,7 +3647,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             side: THREE.DoubleSide
         });
         const wallMaterial = new THREE.MeshStandardMaterial({
-            map: textureLoader.load(assetUrls.wallTexture),
             roughness: 0.9,
             color: 0x888888,
             side: THREE.DoubleSide
@@ -3896,6 +3963,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     scene.remove(obj);
                 }
             }
+            for (const flame of allFlames) {
+                if (flame instanceof ImpactParticleSystem) flame.dispose();
+            }
             allFlames.length = 0;
             allFootstepParticles.length = 0;
             // Removed allSpecters.length = 0
@@ -3930,6 +4000,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 directionalLight.intensity = terrainPreview ? .85 : .53;
                 doorIAtmosphere = buildDoorIAtmosphere(THREE, scene, {
                     laneZ: GAMEPLAY_LANE_Z, fireUrl: assetUrls.blueFire, loader: textureLoader,
+                    compactEffects: window.matchMedia('(pointer: coarse)').matches
+                        || detectedCpuCores <= 4 || detectedDeviceMemory <= 4,
                     onDrip: distance => {
                         if (!isPaused && !window.isCinematic && audioContext.state === 'running') {
                             playAudio('door_i_drip', false, .91 + Math.random() * .18, .16 + .2 * (1 - distance / 11));
@@ -3951,6 +4023,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 });
                 dustSystem=null;
             } else {
+            floorMaterial.map ??= textureLoader.load(assetUrls.floorTexture);
+            wallMaterial.map ??= textureLoader.load(assetUrls.wallTexture);
             const floor = new THREE.Mesh(floorGeometry, floorMaterial);
             floor.rotation.x = -Math.PI / 2;
             floor.position.z = camera.position.z - (roomDepth / 2);
@@ -4069,7 +4143,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
             if (touchingModular) {
                 allPowerUps.forEach(item=>scene.remove(item.mesh)); allPowerUps.length=0;
-                allProjectiles.forEach(item=>scene.remove(item.mesh)); allProjectiles.length=0;
+                allProjectiles.forEach(item => item.cleanup());
+                allProjectiles.length = 0;
             }
             roomEncounterCuePlayed = false;
             stopAudio('door_i_monster_cue');
@@ -5018,7 +5093,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 
                 const material = new THREE.PointsMaterial({
-                    map: textureLoader.load(assetUrls.sparkParticle),
+                    map: sparkMap,
                     color: 0x00FFFF,
                     size: 0.3,
                     transparent: true,
@@ -5035,10 +5110,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             update(deltaTime) {
                 this.life -= deltaTime;
                 if (this.life <= 0) {
-                    this.scene.remove(this.mesh);
+                    this.dispose();
                     return false;
                 }
 
+                this.mesh.visible = Math.abs(this.mesh.geometry.attributes.position.array[0] - camera.position.x)
+                    <= getCameraActiveXRange(4, GAMEPLAY_LANE_Z);
+                if (!this.mesh.visible) return true;
                 const positions = this.mesh.geometry.attributes.position.array;
                 const gravity = 5.0;
 
@@ -5052,6 +5130,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.geometry.attributes.position.needsUpdate = true;
                 this.mesh.material.opacity = this.life;
                 return true;
+            }
+
+            dispose() {
+                this.scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
             }
         }
 
@@ -5167,6 +5251,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Units/second. 30 preserves the old ~0.5 units/frame feel at 60 FPS
                 // without changing speed when the device drops frames.
                 this.speed = 30.0;
+                this.firstUpdate = true;
+                this.remainingFlight = 4;
 
                 // Use getCachedTexture to guarantee correct loading and independent UV offsets
                 this.texture = getCachedTexture(assetUrls.projectileSprite, (tex) => {
@@ -5263,8 +5349,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 // 3. Sparks (Legacy optimization)
                 this.sparks = [];
-                this.sparkTexture = textureLoader.load(assetUrls.sparkParticle);
-                this.sparkTimer = 0;
 
                 // 4. Flash
                 this.flashMesh = null;
@@ -5302,6 +5386,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.flashMesh.material.opacity -= 5.0 * deltaTime;
                 if (this.flashMesh.material.opacity <= 0) {
                     this.scene.remove(this.flashMesh);
+                    this.flashMesh.geometry.dispose();
+                    this.flashMesh.material.dispose();
                     this.flashMesh = null;
                 }
             }
@@ -5327,7 +5413,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 for (let i = 0; i < 12; i++) {
                     const sparkMat = new THREE.SpriteMaterial({
-                        map: this.sparkTexture,
+                        map: sparkMap,
                         color: impactColor,
                         transparent: true,
                         opacity: 0.95,
@@ -5365,7 +5451,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     if (burst.life <= 0) {
                         this.scene.remove(burst.mesh);
                         if (burst.mesh.material) burst.mesh.material.dispose();
-                        if (burst.mesh.geometry) burst.mesh.geometry.dispose();
+                        if (burst.type === 'ring') burst.mesh.geometry.dispose();
                         this.impactBursts.splice(i, 1);
                     }
                 }
@@ -5379,11 +5465,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     s.mesh.material.opacity = s.life * 2.0;
                     if (s.life <= 0) {
                         this.scene.remove(s.mesh);
+                        s.mesh.material.dispose();
                         this.sparks.splice(i, 1);
                     }
                 }
 
-                if (this.state !== 'FLIGHT') return;
+                if (this.state !== 'FLIGHT' || !isObjectNearActiveView(this, 3)) return;
 
                 if (this.sparks.length < 10) {
                     const dir = new THREE.Vector3(Math.cos(this.angle), Math.sin(this.angle), 0);
@@ -5392,7 +5479,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     spawnPos.y += (Math.random() - 0.5) * 0.2;
 
                     const sparkMat = new THREE.SpriteMaterial({
-                        map: this.sparkTexture,
+                        map: sparkMap,
                         color: 0x00FFFF,
                         transparent: true,
                         opacity: 1.0,
@@ -5480,44 +5567,49 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 return true;
             }
 
-            detectImpact() {
-                // Exact wall impact point: don't let the sprite overshoot and then
-                // snap back while the impact animation is playing.
-                if (this.mesh.position.x < player.minPlayerX || this.mesh.position.x > player.maxPlayerX) {
-                    this.mesh.position.x = THREE.MathUtils.clamp(
-                        this.mesh.position.x,
-                        player.minPlayerX,
-                        player.maxPlayerX
-                    );
-                    this.triggerImpact('wall');
-                    return true;
+            moveAndCollide(dt) {
+                const start = this.mesh.position;
+                const dx = this.velocity.x * dt;
+                const dy = this.velocity.y * dt;
+                const endX = start.x + dx;
+                const endY = start.y + dy;
+                let contact = currentLevelId === 'room_1'
+                    ? traceDoorITerrain(start.x, start.y, endX, endY, .22)
+                    : null;
+                if (dx && currentLevelId !== 'room_1') {
+                    const boundary = dx < 0 ? player.minPlayerX : player.maxPlayerX;
+                    const wallTime = (boundary - start.x) / dx;
+                    if (wallTime <= 1) contact = Math.max(0, wallTime);
                 }
 
-                for (const enemy of allSimpleEnemies) {
-                    if (!enemy.isAlive) continue;
-                    if (Math.abs(enemy.mesh.position.x - this.mesh.position.x) > 10) continue;
-
-                    const enemyCenter = enemy.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
-                    if (this.mesh.position.distanceTo(enemyCenter) < 2.5) {
-                        enemy.takeHit();
-                        this.triggerImpact('enemy');
-                        return true;
+                // Sweep the same hit volume used by enemies and take the first contact.
+                const travelSquared = dx * dx + dy * dy;
+                let hitEnemy = null;
+                for (const enemies of [allSimpleEnemies, allEnemiesX1]) {
+                    for (const enemy of enemies) {
+                        if (!enemy.isAlive || enemy.isDying) continue;
+                        const offsetX = start.x - enemy.mesh.position.x;
+                        if (Math.abs(offsetX) > 2.5 + Math.abs(dx)) continue;
+                        const offsetY = start.y - enemy.mesh.position.y - 2;
+                        const offsetZ = start.z - enemy.mesh.position.z;
+                        const c = offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ - 2.5 ** 2;
+                        const b = offsetX * dx + offsetY * dy;
+                        const discriminant = b * b - travelSquared * c;
+                        const hit = c <= 0 ? 0 : discriminant < 0 || !travelSquared
+                            ? Infinity : (-b - Math.sqrt(discriminant)) / travelSquared;
+                        if (hit >= 0 && hit <= 1 && (contact === null || hit < contact)) {
+                            contact = hit;
+                            hitEnemy = enemy;
+                        }
                     }
                 }
-
-                for (const enemy of allEnemiesX1) {
-                    if (!enemy.isAlive || enemy.isDying) continue;
-                    if (Math.abs(enemy.mesh.position.x - this.mesh.position.x) > 10) continue;
-
-                    const enemyCenter = enemy.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
-                    if (this.mesh.position.distanceTo(enemyCenter) < 2.5) {
-                        enemy.takeHit();
-                        this.triggerImpact('enemy');
-                        return true;
-                    }
+                const fraction = contact ?? 1;
+                start.x += dx * fraction;
+                start.y += dy * fraction;
+                if (contact !== null) {
+                    hitEnemy?.takeHit();
+                    this.triggerImpact(hitEnemy ? 'enemy' : 'wall');
                 }
-
-                return false;
             }
 
             update(deltaTime) {
@@ -5528,8 +5620,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // PHYSICS FIRST. Previously the sprite moved after the procedural
                 // core/trail were positioned, leaving the sprite ~0.5 units ahead.
                 if (this.state !== 'IMPACT') {
-                    this.mesh.position.addScaledVector(this.velocity, dt);
-                    this.detectImpact();
+                    this.remainingFlight -= dt;
+                    if (this.remainingFlight <= 0) {
+                        this.cleanup();
+                        this.isDead = true;
+                        return false;
+                    }
+                    // Draw the first frame from the palm before moving the shot.
+                    this.moveAndCollide(this.firstUpdate ? 0 : dt);
+                    this.firstUpdate = false;
                 }
 
                 // VISUALS SECOND: sprite, core, trail and collision point now share
@@ -5547,6 +5646,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             cleanup() {
                 this.scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
+                this.texture.dispose();
                 if (this.plasmaCore) {
                     this.scene.remove(this.plasmaCore);
                     if (this.plasmaCore.material && this.plasmaCore.material !== sharedCoreMaterial) {
@@ -5554,15 +5656,23 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     }
                 }
                 this.trail.dispose();
-                this.sparks.forEach(s => this.scene.remove(s.mesh));
+                this.sparks.forEach(({ mesh }) => {
+                    this.scene.remove(mesh);
+                    mesh.material.dispose();
+                });
                 this.sparks = [];
                 this.impactBursts.forEach(burst => {
                     this.scene.remove(burst.mesh);
                     if (burst.mesh.material) burst.mesh.material.dispose();
-                    if (burst.mesh.geometry) burst.mesh.geometry.dispose();
+                    if (burst.type === 'ring') burst.mesh.geometry.dispose();
                 });
                 this.impactBursts = [];
-                if (this.flashMesh) this.scene.remove(this.flashMesh);
+                if (this.flashMesh) {
+                    this.scene.remove(this.flashMesh);
+                    this.flashMesh.geometry.dispose();
+                    this.flashMesh.material.dispose();
+                    this.flashMesh = null;
+                }
             }
         }
 
