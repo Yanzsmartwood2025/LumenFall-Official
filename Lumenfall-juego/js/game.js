@@ -1,8 +1,10 @@
 // --- src/game.js (Lógica Principal) ---
 import { DOOR_I, groundAt, resolveFeet, buildTerrain } from './levels/modular-terrain.js';
+import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
+import { terrainPreview } from './levels/door-i-preview.js';
+
 let modularTerrain = null;
-let modularMaps = null;
-const terrainPreview = /^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(location.hostname) && new URLSearchParams(location.search).get('guest') === '1';
+let doorIAtmosphere = null;
 function reportPreviewError(error) { if(!terrainPreview)return; const el=document.getElementById('terrain-preview-status'); if(el){el.hidden=false;el.textContent='Error de inicio: '+(error?.message||String(error));} }
 
 
@@ -1475,6 +1477,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 animate();
             });
             const deltaTime = Math.min(clock.getDelta(), 0.05);
+            doorIAtmosphere?.update(deltaTime, camera.position.x);
 
             // Cinematic Mode: Skip updates, only render
             if (window.isCinematic) {
@@ -4185,12 +4188,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         function loadLevel(levelData) {
             if (levelData.id === 'room_1') {
-                if(terrainPreview) {ambientLight.intensity=.95; directionalLight.intensity=.85;}
-                if (!modularMaps) {
-                    const copyMap = map => { const t=map.clone(); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.needsUpdate=true; return t; };
-                    modularMaps = {topMap:copyMap(floorMaterial.map),sideMap:copyMap(wallMaterial.map)};
-                }
-                modularTerrain=buildTerrain(THREE,scene,{...modularMaps,laneZ:GAMEPLAY_LANE_Z});
+                ambientLight.intensity = .29;
+                directionalLight.intensity = .27;
+                doorIAtmosphere = buildDoorIAtmosphere(THREE, scene, {
+                    laneZ: GAMEPLAY_LANE_Z, fireUrl: assetUrls.blueFire, loader: textureLoader
+                });
+                modularTerrain = buildTerrain(THREE, scene, {
+                    ...doorIAtmosphere.maps, laneZ: GAMEPLAY_LANE_Z
+                });
                 dustSystem=null;
             } else {
             const floor = new THREE.Mesh(floorGeometry, floorMaterial);
@@ -4295,7 +4300,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             const levelData = MAPS[levelId];
             if (!levelData) return;
             const touchingModular = currentLevelId === 'room_1' || levelId === 'room_1';
-            if (modularTerrain) { modularTerrain.dispose(); modularTerrain=null; }
+            if (modularTerrain) {
+                modularTerrain.dispose();
+                modularTerrain = null;
+                doorIAtmosphere.dispose();
+                doorIAtmosphere = null;
+                directionalLight.intensity = .5;
+            }
             if (touchingModular) {
                 allPowerUps.forEach(item=>scene.remove(item.mesh)); allPowerUps.length=0;
                 allProjectiles.forEach(item=>scene.remove(item.mesh)); allProjectiles.length=0;
