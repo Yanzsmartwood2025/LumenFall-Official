@@ -3176,6 +3176,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 const modular=currentLevelId==='room_1';
                 if(modular) this.mesh.position.x=Math.max(this.minPlayerX,Math.min(this.maxPlayerX,this.mesh.position.x));
                 const support=modular ? resolveFeet({oldX,oldY,x:this.mesh.position.x,y:this.mesh.position.y,grounded:wasGrounded,velocityY:this.velocity.y}) : {y:GAMEPLAY_LANE_FOOT_Y,landed:this.mesh.position.y<=GAMEPLAY_LANE_FOOT_Y};
+                if (modular) {
+                    this.mesh.position.x=support.x;
+                    this.mesh.position.y=support.y;
+                    if(support.blocked)this.velocity.x=0;
+                }
                 if(modular && !support.landed && wasGrounded){this.isGrounded=false;this.isJumping=true;this.velocity.y=0;this.currentState='jumping';this.currentFrame=-1;}
                 if (support.landed) {
                     this.mesh.position.y = support.y;
@@ -4315,7 +4320,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                      if (profileImg && window.currentUserData.photoURL) {
                          profileImg.src = window.currentUserData.photoURL;
                      }
-                     if (nameLabel && window.currentUserData.displayName) {
+                     if (nameLabel && window.currentUserData.displayName && !window.currentUserData.guest) {
                          nameLabel.textContent = window.currentUserData.displayName.toUpperCase();
                      }
                 }
@@ -4355,7 +4360,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 for (let i = 0; i < enemyCount; i++) {
                     const stagger = (i % 2 === 0 ? 1 : -1) * 1.5;
                     const enemy = new EnemyX1(scene, levelId === 'room_1' ? 8 : startX + (i * spacing) + stagger);
-                    if(levelId === 'room_1') { enemy.mesh.position.y=groundAt(enemy.mesh.position.x); enemy.patrolRange={min:-20,max:25}; }
+                    if(levelId === 'room_1') { enemy.mesh.position.x=0; enemy.mesh.position.y=groundAt(0); enemy.patrolRange={min:-20,max:3.8}; }
                     allEnemiesX1.push(enemy);
                 }
             }
@@ -4878,8 +4883,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     else if (this.mesh.position.x >= this.patrolRange.max) this.direction = -1;
                 }
 
+                const previousEnemyX=this.mesh.position.x;
                 this.mesh.position.x += currentSpeed * this.direction * Math.min(deltaTime, 0.10);
-                if(currentLevelId==='room_1') {this.mesh.position.x=Math.max(DOOR_I.minX,Math.min(DOOR_I.maxX,this.mesh.position.x)); this.mesh.position.y=groundAt(this.mesh.position.x);}
+                if(currentLevelId==='room_1') {
+                    const targetX=Math.max(DOOR_I.minX,Math.min(DOOR_I.maxX,this.mesh.position.x));
+                    const result=resolveFeet({oldX:previousEnemyX,oldY:this.mesh.position.y,x:targetX,y:this.mesh.position.y,grounded:true,velocityY:0,radius:1.1});
+                    this.mesh.position.x=result.x;
+                    this.mesh.position.y=groundAt(result.x);
+                    if(result.blocked && this.state==='PATROL')this.direction*=-1;
+                }
                 const isMovingLeft = this.direction < 0;
                 this.mesh.rotation.y = isMovingLeft ? Math.PI : 0;
 
