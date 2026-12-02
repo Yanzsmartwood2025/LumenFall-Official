@@ -124,7 +124,7 @@ export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout
 export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2, layout=DOOR_I, sheen=true}={}) {
   const group=new THREE.Group(); group.name='door-i-modular-terrain';
   const owned=[];
-  const top=new THREE.MeshStandardMaterial({map:topMap||null,normalMap:topNormalMap||null,normalScale:new THREE.Vector2(.58,.58),color:0xd7d4cc,roughness:.88,metalness:.04});
+  const top=new THREE.MeshStandardMaterial({map:topMap||null,normalMap:topNormalMap||null,normalScale:new THREE.Vector2(.58,.58),color:0xe4ded5,roughness:.75,metalness:.04});
   const side=new THREE.MeshStandardMaterial({map:sideMap||null,color:0xa2a6ac,roughness:.86,metalness:0});
   // No environment capture, transmission, mirrors or real-time reflection pass.
   // A thin specular overlay approximates damp stone under the existing lights.
@@ -167,14 +167,24 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
           lip-corner+grain(i+2)*.135];
       }),
       [x1,topY-.09,lip-.54],
+      [x1-width*.056,topY-.13,lip*.71+back*.29],
       [x1,topY,lip*.56+back*.44],
-      [x1,topY-.10,back+.42],
+      [x1-width*.066,topY-.095,lip*.31+back*.69],
+      [x1-width*.036,topY-.15,back+.42],
       [x1-width*.18,topY-.04,back+.11+grain(11)*.10],
       [x0+width*.48,topY-.08,back+grain(13)*.12],
       [x0+width*.13,topY-.05,back+.13+grain(14)*.12],
-      [x0,topY-.10,back+.36],
-      [x0,topY,lip*.52+back*.48]
+      [x0+width*.06,topY-.125,back+.36],
+      [x0,topY-.06,lip*.31+back*.69],
+      [x0,topY,lip*.52+back*.48],
+      [x0+width*.065,topY-.14,lip*.72+back*.28]
     ];
+    // Recessed stone is visible inside the chipped seams between slabs.
+    const insetY=topY-.215;
+    surface(batches[1],[
+      [x0,insetY,lip-.44], [x1,insetY,lip-.44],
+      [x1,insetY,back+.32], [x0,insetY,back+.32]
+    ],0,2);
     const crown=[(x0+x1)/2,topY,(lip+back)/2];
     for(let i=0;i<profile.length;i++){
       const cap=[crown,profile[i],profile[(i+1)%profile.length]];
@@ -193,7 +203,7 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
     ]);
     for(let i=0;i<profile.length;i++){
       const j=(i+1)%profile.length;
-      const axis=i===9||i===10||i===15||i===16 ? 2 : 0;
+      const axis=(i>=9&&i<=12)||i>=15 ? 2 : 0;
       surface(batches[1],[bevel[i],bevel[j],profile[j],profile[i]],axis,1);
       surface(batches[1],[core[i],core[j],bevel[j],bevel[i]],axis,1);
     }

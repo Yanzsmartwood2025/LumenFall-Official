@@ -1,3 +1,4 @@
+import { buildDoorIStorm } from './door-i-storm.js';
 import { buildDoorITorches } from './door-i-torches.js';
 import { createDoorIWaterMaterial } from './door-i-water.js';
 import { DOOR_I, DOOR_I_FRONT_DEPTH, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, FOOT_OFFSET, groundAt, solidColumns } from './modular-terrain.js';
@@ -5,7 +6,7 @@ import { DOOR_I, DOOR_I_FRONT_DEPTH, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, FOOT_OFFS
 const ART = 'assets/textures/door-i/';
 const FREE_TORCHES = [-8, 3, 13, 22];
 
-export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onBatPass }) {
+export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onBatPass, onDrip, onThunder }) {
     const group = new THREE.Group();
     group.name = 'door-i-atmosphere';
     const resources = new Set();
@@ -16,9 +17,9 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
         return map;
     };
-    const masonry = texture(ART + 'wall-antigua-map.webp', true);
-    const tread = texture(ART + 'ancient-black-floor.webp', true);
-    const floorNormal = texture(ART + 'ancient-black-floor-normal.webp', true);
+    const masonry = texture(ART + 'weathered-wall.webp', true);
+    const tread = texture(ART + 'fractured-floor.webp', true);
+    const floorNormal = texture(ART + 'fractured-floor-normal.webp', true);
     floorNormal.encoding = THREE.LinearEncoding;
     const stone = own(new THREE.MeshStandardMaterial({ map: masonry, color: 0xb1b7bc, roughness: .78 }));
     const plane = (width, height, material, x, y, z) => {
@@ -34,23 +35,27 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         { x: 8, y: 7.2, z: rearZ + .16 },
         { x: 23.5, y: 8.1, z: rearZ + .16 }
     ];
+    const stormLight = { value: 0 };
     const rearGlow = { value: rearSites.map(({x,y}) => new THREE.Vector3(x,y,1)) };
     const scenery = own(new THREE.MeshBasicMaterial({ map: texture(ART + 'arches.webp'), color: 0xe0e3ec }));
     scenery.onBeforeCompile = shader => {
         shader.uniforms.rearGlow = rearGlow;
+        shader.uniforms.stormLight = stormLight;
         shader.vertexShader = 'varying vec2 stonePosition;\n' + shader.vertexShader.replace(
             '#include <begin_vertex>',
             '#include <begin_vertex>\nstonePosition = (modelMatrix * vec4(position, 1.0)).xy;'
         );
-        shader.fragmentShader = 'varying vec2 stonePosition;\nuniform vec3 rearGlow[4];\n' + shader.fragmentShader.replace(
+        shader.fragmentShader = 'varying vec2 stonePosition;\nuniform vec3 rearGlow[4];\nuniform float stormLight;\n' + shader.fragmentShader.replace(
             '#include <map_fragment>',
             `#include <map_fragment>
-            vec3 warmth = vec3(0.0);
+            vec3 torchLight = vec3(0.0);
             for (int i = 0; i < 4; ++i) {
                 vec2 delta = (stonePosition - rearGlow[i].xy) * vec2(.15,.14);
-                warmth += vec3(1.20,.54,.17) * exp(-dot(delta,delta)) * rearGlow[i].z;
+                torchLight += vec3(.25,.66,1.19) * exp(-dot(delta,delta)) * rearGlow[i].z;
             }
-            diffuseColor.rgb = diffuseColor.rgb * (vec3(1.26) + warmth) + warmth * .055;`
+            float mistLight = stormLight * (.28 + .34 * smoothstep(4.0, 19.0, stonePosition.y));
+            diffuseColor.rgb = diffuseColor.rgb * (vec3(1.21) + torchLight + mistLight)
+                             + torchLight * .04 + vec3(.07,.12,.20) * mistLight;`
         );
     };
     const backdrop = plane(86, 48.375, scenery, 0, 14.5, rearZ);
@@ -123,7 +128,6 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     }
 
     const stones = [];
-    const grass = [];
     let seed = 917;
     const random = () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -140,13 +144,6 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
                 const taper = .15 + random() * .20;
                 stones.push([x + (random() - .5) * pitch * .76, y - (.21 + random() * .25),
                     frontZ - .18 - random() * .2, taper, .082 + random() * .085, .11 + random() * .09]);
-            }
-            const edge = i === 0 || i === count - 1;
-            if (edge || random() < .24) {
-                for (let j = 0; j < 8; j++) {
-                    grass.push([x + (random() - .5) * .65, y + .025,
-                        frontZ - .59 + random() * .22, .09 + random() * .075, .25 + random() * .38, 1]);
-                }
             }
         }
     }
@@ -267,33 +264,9 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
     });
     rockGeometry.translate(0, 0, -.78);
     instances(rockGeometry, stone, stones, .28);
-    const blade = new THREE.BufferGeometry();
-    blade.setAttribute('position', new THREE.Float32BufferAttribute([
-        -.48,0,0, .46,0,0, .43,.46,.08,
-        -.48,0,0, .43,.46,.08, -.25,.46,.08,
-        -.25,.46,.08, .43,.46,.08, .45,.78,.22,
-        -.25,.46,.08, .45,.78,.22, .02,.78,.22,
-         .02,.78,.22, .45,.78,.22, .57,1,.40
-    ], 3));
-    blade.computeVertexNormals();
-    const grassTime = { value: 0 };
-    const grassMaterial = own(new THREE.MeshStandardMaterial({
-        color: 0x657a3e, emissive: 0x253312, roughness: 1, side: THREE.DoubleSide
-    }));
-    grassMaterial.onBeforeCompile = shader => {
-        shader.uniforms.grassTime = grassTime;
-        shader.vertexShader = 'uniform float grassTime;\n' + shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-            float sway = sin(grassTime * 2.4 + instanceMatrix[3].x * .68);
-            float gust = .32 + .24 * sin(grassTime * .78);
-            transformed.x += position.y * position.y * (sway * gust + .2);`
-        );
-    };
-    instances(blade, grassMaterial, grass, .8);
-
     const waterLevel = -2.10;
     const waterCenterZ = laneZ + 2.99;
+    const storm = buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, onDrip, onThunder });
     const water = own(createDoorIWaterMaterial(THREE, scenery.map));
     const channel = plane(56, 4.85, water, 0, waterLevel, waterCenterZ);
     channel.rotation.x = -Math.PI / 2;
@@ -360,17 +333,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         map: fireMap, color: 0x459cff, blending: THREE.AdditiveBlending, depthWrite: false
     }));
     const flames = buildDoorITorches(THREE, group, torchSites, flameMaterial, own);
-    const rearFlameMaterial = own(new THREE.SpriteMaterial({
-        map: fireMap, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false
-    }));
-    rearFlameMaterial.onBeforeCompile = shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-            vec4 embers = texture2D(map, vUv);
-            float heat = max(max(embers.r, embers.g), embers.b);
-            diffuseColor.rgb *= mix(vec3(.92,.25,.06), vec3(1.0,.77,.33), heat) * heat;
-            diffuseColor.a *= embers.a;`);
-    };
-    const rearFlames = buildDoorITorches(THREE, rearProps, rearSites, rearFlameMaterial, own);
+    const rearFlames = buildDoorITorches(THREE, rearProps, rearSites, flameMaterial, own);
     // Two lights are reused for the nearest flames. They illuminate the real
     // terrain and chain materials without rebuilding shadow maps each frame.
     const lights = [0, 1].map(() => {
@@ -386,7 +349,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, onB
         maps: { topMap: tread, topNormalMap: floorNormal, sideMap: masonry },
         update(dt, cameraX) {
             time += dt;
-            grassTime.value = time;
+            stormLight.value = storm.update(dt, cameraX);
             moteMaterial.uniforms.time.value = time;
             backdrop.position.x = cameraX * .24;
             rearProps.position.x = backdrop.position.x;
