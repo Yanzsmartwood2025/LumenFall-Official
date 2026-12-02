@@ -1,4 +1,11 @@
 // --- src/game.js (Lógica Principal) ---
+import { DOOR_I, groundAt, resolveFeet, buildTerrain } from './levels/modular-terrain.js';
+let modularTerrain = null;
+let modularMaps = null;
+const terrainPreview = /^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(location.hostname) && new URLSearchParams(location.search).get('guest') === '1';
+function reportPreviewError(error) { if(!terrainPreview)return; const el=document.getElementById('terrain-preview-status'); if(el){el.hidden=false;el.textContent='Error de inicio: '+(error?.message||String(error));} }
+
+
 
         const BASE_CHARACTER_SCALE = 1.35;
         // Joziel was visually too large/bloated in gameplay. Keep all authored
@@ -1489,12 +1496,12 @@
                 stormTimerStrike -= deltaTime;
                 stormTimerDistant -= deltaTime;
 
-                if (stormTimerStrike <= 0) {
+                if (currentLevelId !== 'room_1' && stormTimerStrike <= 0) {
                     triggerLightningStrike();
                     stormTimerStrike = Math.random() * 20 + 20; // Reset to 20-40s
                 }
 
-                if (stormTimerDistant <= 0) {
+                if (currentLevelId !== 'room_1' && stormTimerDistant <= 0) {
                     triggerDistantThunder();
                     stormTimerDistant = Math.random() * 7 + 8; // Reset to 8-15s
                 }
@@ -1563,7 +1570,7 @@
                     updateGateNumeralVisual(gate, isGateUnlocked(gate));
                     if (gate.numeralMesh) gate.numeralMesh.quaternion.copy(camera.quaternion);
 
-                    if (distanceX < 4) {
+                    if (distanceX < 4 && (currentLevelId!=='room_1' || Math.abs(player.mesh.position.y-(gate.mesh.position.y+GAMEPLAY_LANE_FOOT_Y))<2)) {
                         isNearInteractable = true;
                         interactableObject = {type: 'gate', object: gate};
                     }
@@ -1872,14 +1879,15 @@
 
         window.addEventListener('lumenfall:start-game', (e) => {
             const { guest } = (e && e.detail) || {};
-            if (guest) {
+            if (guest && terrainPreview) {
                 window.currentUserData = { guest: true, displayName: 'Invitado' };
+                currentLevelId = 'room_1';
             }
             if (startButtonContainer) startButtonContainer.style.display = 'none';
             if (introScreen) introScreen.style.display = 'none';
             if (menuScreen) menuScreen.style.display = 'none';
             mountRendererToCanvasRoot();
-            startGame();
+            startGame().catch(reportPreviewError);
         });
 
         window.addEventListener('lumenfall:request-pause', () => {
@@ -1922,7 +1930,10 @@
             mountRendererToCanvasRoot();
 
             if (menuScreen) menuScreen.style.opacity = 0;
+            let didInitialize = false;
             const onTransitionEnd = () => {
+                if(didInitialize)return;
+                didInitialize=true;
                 if (menuScreen) menuScreen.style.display = 'none';
                 const bgCanvas = document.getElementById('bg-canvas');
                 if (bgCanvas) bgCanvas.style.display = 'block';
@@ -1935,22 +1946,19 @@
                     controlsContainer.style.pointerEvents = 'auto';
                 }
 
-                // Initialize Global Interaction Prompt Here
-                createInteractionPrompt();
-
-                player = new Player();
-                window.player = player; // Expose for verification
-                loadLevelById(currentLevelId);
-                animate();
+                try {
+                    createInteractionPrompt();
+                    player = new Player();
+                    window.player = player;
+                    if(terrainPreview) currentLevelId='room_1';
+                    loadLevelById(currentLevelId);
+                    animate();
+                    const status=document.getElementById('terrain-preview-status'); if(status)status.hidden=true;
+                } catch(error) { reportPreviewError(error); console.error(error); isGameStarting=false; }
             };
-            if (menuScreen) {
+            if (menuScreen && getComputedStyle(menuScreen).display !== 'none') {
                 menuScreen.addEventListener('transitionend', onTransitionEnd, { once: true });
-                setTimeout(() => {
-                    if (menuScreen.style.display !== 'none') {
-                        menuScreen.removeEventListener('transitionend', onTransitionEnd);
-                        onTransitionEnd();
-                    }
-                }, 1000);
+                setTimeout(() => {menuScreen.removeEventListener('transitionend', onTransitionEnd);onTransitionEnd();},1000);
             } else {
                 onTransitionEnd();
             }
@@ -3140,7 +3148,7 @@
                         if (isMoving && !this.isJumping) {
                             this.currentState = 'running';
                             if (Math.random() < 0.3) {
-                                allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x, 0.2, this.mesh.position.z));
+                                allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x, currentLevelId==='room_1'?this.mesh.position.y-GAMEPLAY_LANE_FOOT_Y+0.2:0.2, this.mesh.position.z));
                             }
                         } else if (!this.isJumping && this.currentState !== 'landing') {
                             this.currentState = 'idle';
@@ -3159,13 +3167,23 @@
                     if (audioSources['charge']) stopAudio('charge');
                 }
 
+                const oldX=this.mesh.position.x, oldY=this.mesh.position.y;
+                const wasGrounded=this.isGrounded;
                 if (!this.isGrounded) this.velocity.y += this.gravity;
                 this.mesh.position.y += this.velocity.y;
                 this.mesh.position.x += this.velocity.x;
-                this.mesh.position.z = GAMEPLAY_LANE_Z; // Force shared lane Z
-
-        if (this.mesh.position.y <= GAMEPLAY_LANE_FOOT_Y) { // Check against the shared lane
-            this.mesh.position.y = GAMEPLAY_LANE_FOOT_Y; // Reset to the shared lane
+                this.mesh.position.z = GAMEPLAY_LANE_Z;
+                const modular=currentLevelId==='room_1';
+                if(modular) this.mesh.position.x=Math.max(this.minPlayerX,Math.min(this.maxPlayerX,this.mesh.position.x));
+                const support=modular ? resolveFeet({oldX,oldY,x:this.mesh.position.x,y:this.mesh.position.y,grounded:wasGrounded,velocityY:this.velocity.y}) : {y:GAMEPLAY_LANE_FOOT_Y,landed:this.mesh.position.y<=GAMEPLAY_LANE_FOOT_Y};
+                if (modular) {
+                    this.mesh.position.x=support.x;
+                    this.mesh.position.y=support.y;
+                    if(support.blocked)this.velocity.x=0;
+                }
+                if(modular && !support.landed && wasGrounded){this.isGrounded=false;this.isJumping=true;this.velocity.y=0;this.currentState='jumping';this.currentFrame=-1;}
+                if (support.landed) {
+                    this.mesh.position.y = support.y;
                     if (!this.isGrounded) {
                         this.isGrounded = true;
                         this.isJumping = false;
@@ -4166,6 +4184,15 @@
         }
 
         function loadLevel(levelData) {
+            if (levelData.id === 'room_1') {
+                if(terrainPreview) {ambientLight.intensity=.95; directionalLight.intensity=.85;}
+                if (!modularMaps) {
+                    const copyMap = map => { const t=map.clone(); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.needsUpdate=true; return t; };
+                    modularMaps = {topMap:copyMap(floorMaterial.map),sideMap:copyMap(wallMaterial.map)};
+                }
+                modularTerrain=buildTerrain(THREE,scene,{...modularMaps,laneZ:GAMEPLAY_LANE_Z});
+                dustSystem=null;
+            } else {
             const floor = new THREE.Mesh(floorGeometry, floorMaterial);
             floor.rotation.x = -Math.PI / 2;
             floor.position.z = camera.position.z - (roomDepth / 2);
@@ -4185,6 +4212,7 @@
             rightSideWall.rotation.y = -Math.PI / 2;
             rightSideWall.position.set(playableAreaWidth / 2, 10, camera.position.z - roomDepth / 2);
             scene.add(rightSideWall);
+            }
 
             levelData.gates.forEach(gateData => {
                 if (gateData.id === 'gate_boss' && !areAllRoomsComplete()) {
@@ -4199,6 +4227,8 @@
                 shadowMesh.position.set(0, 0.1, 1.0);
                 gateGroup.add(shadowMesh);
                 gateGroup.position.x = gateData.x;
+                const gateY = levelData.id === 'room_1' ? groundAt(gateData.x)-GAMEPLAY_LANE_FOOT_Y : 0;
+                gateGroup.position.y = gateY;
                 gateGroup.position.z = camera.position.z - roomDepth;
                 scene.add(gateGroup);
 
@@ -4232,8 +4262,8 @@
                 gateGroup.add(numeralMesh);
 
                 allGates.push({ mesh: gateGroup, id: gateData.id, destination: gateData.destination, numeral: gateData.numeral, numeralMesh: numeralMesh, numeralLit: isLit });
-                createTorch(gateData.x - 6, 3.2, camera.position.z - roomDepth + 0.5, isLit);
-                createTorch(gateData.x + 6, 3.2, camera.position.z - roomDepth + 0.5, isLit);
+                createTorch(gateData.x - 6, 3.2 + gateY, camera.position.z - roomDepth + 0.5, isLit);
+                createTorch(gateData.x + 6, 3.2 + gateY, camera.position.z - roomDepth + 0.5, isLit);
             });
 
             // Removed specters loading loop
@@ -4254,15 +4284,24 @@
                     ));
                 });
             }
-            addDecals(scene, levelData);
-            createGodRays(scene);
-            dustSystem = new DustSystem(scene);
+            if (levelData.id !== 'room_1') {
+                addDecals(scene, levelData);
+                createGodRays(scene);
+                dustSystem = new DustSystem(scene);
+            }
         }
 
         function loadLevelById(levelId, spawnX = null) {
             const levelData = MAPS[levelId];
             if (!levelData) return;
+            const touchingModular = currentLevelId === 'room_1' || levelId === 'room_1';
+            if (modularTerrain) { modularTerrain.dispose(); modularTerrain=null; }
+            if (touchingModular) {
+                allPowerUps.forEach(item=>scene.remove(item.mesh)); allPowerUps.length=0;
+                allProjectiles.forEach(item=>scene.remove(item.mesh)); allProjectiles.length=0;
+            }
             currentLevelId = levelId;
+            scene.background = levelId === 'room_1' ? new THREE.Color(0x000000) : null;
             clearSceneForLevelLoad();
 
             // --- NIGHTMARE LOGIC START ---
@@ -4281,7 +4320,7 @@
                      if (profileImg && window.currentUserData.photoURL) {
                          profileImg.src = window.currentUserData.photoURL;
                      }
-                     if (nameLabel && window.currentUserData.displayName) {
+                     if (nameLabel && window.currentUserData.displayName && !window.currentUserData.guest) {
                          nameLabel.textContent = window.currentUserData.displayName.toUpperCase();
                      }
                 }
@@ -4295,7 +4334,7 @@
 
             if (isNightmareRoom) {
                 // Remove the default lit torches at the exit (x=0) if not cleared.
-                if (!completedRooms[levelId]) {
+                if (!completedRooms[levelId] && levelId !== 'room_1') {
                     // We need to find and remove flames near x=0
                     // Exit gate is at x=0. Torches at +/- 6.
                     for (let i = allFlames.length - 1; i >= 0; i--) {
@@ -4315,12 +4354,14 @@
 
             // --- SPAWN LOGIC: escalating enemy waves for the endless-room prototype ---
             if (dungeonRoomIds.includes(levelId) && !completedRooms[levelId]) {
-                const enemyCount = roomEnemyCounts[levelId] || 3;
+                const enemyCount = levelId === 'room_1' ? 1 : (roomEnemyCounts[levelId] || 3);
                 const spacing = Math.min(8, 36 / Math.max(1, enemyCount - 1));
                 const startX = -((enemyCount - 1) * spacing) / 2;
                 for (let i = 0; i < enemyCount; i++) {
                     const stagger = (i % 2 === 0 ? 1 : -1) * 1.5;
-                    allEnemiesX1.push(new EnemyX1(scene, startX + (i * spacing) + stagger));
+                    const enemy = new EnemyX1(scene, levelId === 'room_1' ? 8 : startX + (i * spacing) + stagger);
+                    if(levelId === 'room_1') { enemy.mesh.position.x=0; enemy.mesh.position.y=groundAt(0); enemy.patrolRange={min:-20,max:3.8}; }
+                    allEnemiesX1.push(enemy);
                 }
             }
 
@@ -4364,8 +4405,12 @@
             }
 
             if (player) {
-                player.mesh.position.x = spawnX !== null ? spawnX : 0;
-                player.mesh.position.y = GAMEPLAY_LANE_FOOT_Y; // Feet stay on the shared gameplay lane
+                const modular = levelId === 'room_1';
+                player.minPlayerX=modular?DOOR_I.minX:-playableAreaWidth/2+1.5;
+                player.maxPlayerX=modular?DOOR_I.maxX:playableAreaWidth/2-1.5;
+                player.mesh.position.x = spawnX !== null ? spawnX : (modular?DOOR_I.entryX:0);
+                player.mesh.position.y = modular?groundAt(player.mesh.position.x):GAMEPLAY_LANE_FOOT_Y;
+                if(modular || touchingModular) {player.velocity.set(0,0,0);player.isGrounded=true;player.isJumping=false;player.jumpInputReceived=false;}
                 player.mesh.position.z = GAMEPLAY_LANE_Z;
                 cameraDirector.snapToPlayer(player);
             }
@@ -4385,7 +4430,7 @@
                 ],
                 specters: [], // Cleared
             },
-            room_1: { id: 'room_1', name: 'Habitación 1', gates: [{ id: 'return_1', x: 0, destination: 'dungeon_1', numeral: 'I' }], specters: [], puzzles: [{x: 15}] },
+            room_1: { id: 'room_1', name: 'El calabozo', gates: [{ id: 'return_1', x: DOOR_I.entryX, destination: 'dungeon_1', numeral: 'I' }], specters: [] },
             room_2: { id: 'room_2', name: 'Habitación 2', gates: [{ id: 'return_2', x: 0, destination: 'dungeon_1', numeral: 'II' }], specters: [] },
             room_3: { id: 'room_3', name: 'Habitación 3', gates: [{ id: 'return_3', x: 0, destination: 'dungeon_1', numeral: 'III' }], specters: [] },
             room_4: { id: 'room_4', name: 'Habitación 4', gates: [{ id: 'return_4', x: 0, destination: 'dungeon_1', numeral: 'IV' }], specters: [] },
@@ -4791,7 +4836,7 @@
                 // Si está muerto (ya finalizado), no hacemos nada
                 if (!this.isAlive) return;
 
-                const distanceToPlayer = Math.abs(this.mesh.position.x - player.mesh.position.x);
+                const distanceToPlayer = currentLevelId==='room_1' ? Math.hypot(this.mesh.position.x-player.mesh.position.x,this.mesh.position.y-player.mesh.position.y) : Math.abs(this.mesh.position.x - player.mesh.position.x);
 
                 // Continuous growls are handled globally: only the two nearest
                 // visible enemies are allowed to own loop voices.
@@ -4838,7 +4883,15 @@
                     else if (this.mesh.position.x >= this.patrolRange.max) this.direction = -1;
                 }
 
+                const previousEnemyX=this.mesh.position.x;
                 this.mesh.position.x += currentSpeed * this.direction * Math.min(deltaTime, 0.10);
+                if(currentLevelId==='room_1') {
+                    const targetX=Math.max(DOOR_I.minX,Math.min(DOOR_I.maxX,this.mesh.position.x));
+                    const result=resolveFeet({oldX:previousEnemyX,oldY:this.mesh.position.y,x:targetX,y:this.mesh.position.y,grounded:true,velocityY:0,radius:1.1});
+                    this.mesh.position.x=result.x;
+                    this.mesh.position.y=groundAt(result.x);
+                    if(result.blocked && this.state==='PATROL')this.direction*=-1;
+                }
                 const isMovingLeft = this.direction < 0;
                 this.mesh.rotation.y = isMovingLeft ? Math.PI : 0;
 

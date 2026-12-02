@@ -150,7 +150,7 @@
                 const params = new URLSearchParams(window.location.search);
                 return host === 'localhost'
                     || host === '127.0.0.1'
-                    || params.get('guest') === '1';
+                    || (/^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(host) && params.get('guest') === '1');
             }
 
             function checkAuth() {
@@ -170,7 +170,7 @@
                         }
                         // Security Breaker: Redirect if not logged in
                         console.warn("⚠️ UNAUTHORIZED ACCESS DETECTED. REDIRECTING...");
-                        window.location.href = "../index.html";
+                        window.LumenfallAuth.openCentralLogin();
                     } else {
                         // User Authenticated - Store Data for Game Logic (Nightmare Mode)
                         console.log("✅ Pilot Authenticated:", user.displayName || user.email);

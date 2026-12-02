@@ -4,6 +4,7 @@
 
 const AJN_ORIGIN = 'https://ajnliq128.vercel.app';
 const SESSION_KEY = 'ajn_lumenfall_id_token';
+const IS_DOOR_I_PREVIEW = /^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(window.location.hostname);
 const TOKEN_REQUEST = 'AJN_LUMENFALL_TOKEN_REQUEST';
 const TOKEN_RESPONSE = 'AJN_LUMENFALL_TOKEN_RESPONSE';
 const LOGOUT_REQUEST = 'AJN_LUMENFALL_LOGOUT_REQUEST';
@@ -38,6 +39,12 @@ function cleanHashAndReadToken() {
 }
 
 function emitAuthState() {
+    if (window.LumenfallAuth) {
+        window.LumenfallAuth.currentUser = currentUser;
+        window.LumenfallAuth.userData = currentProfile;
+        window.LumenfallAuth.storage = currentStorage;
+    }
+    window.LumenfallCloud = currentStorage;
     listeners.forEach((callback) => {
         try {
             callback(currentUser, currentProfile);
@@ -48,7 +55,7 @@ function emitAuthState() {
 }
 
 function centralEntryUrl() {
-    return `${AJN_ORIGIN}/joziel/lumenfall`;
+    return `${AJN_ORIGIN}/joziel/lumenfall${IS_DOOR_I_PREVIEW ? '?preview=door-i' : ''}`;
 }
 
 function openCentralLogin() {
@@ -77,7 +84,7 @@ function requestParentToken(forceRefresh = false) {
         }, 6000);
 
         function onMessage(event) {
-            if (event.origin !== AJN_ORIGIN) return;
+            if (event.origin !== AJN_ORIGIN || event.source !== window.parent) return;
             if (event.data?.type !== TOKEN_RESPONSE) return;
             if (event.data?.requestId !== requestId) return;
 
@@ -172,6 +179,7 @@ async function establishSession(token) {
         emitAuthState();
     } catch (error) {
         console.error('❌ Lumenfall System: no se pudo validar la sesión AJN.', error);
+        currentToken = null;
         authReady = true;
         currentUser = null;
         currentProfile = null;
@@ -184,6 +192,7 @@ async function establishSession(token) {
 }
 
 window.LumenfallAuth = {
+    openCentralLogin,
     app: null,
     auth: null,
     db: null,
@@ -253,6 +262,7 @@ window.LumenfallAuth = {
     },
 
     saveProgress: async ({ progress, settings } = {}) => {
+        if (IS_DOOR_I_PREVIEW) return { success: false, error: 'Preview: progreso no guardado' };
         const token = await window.LumenfallAuth.getIdToken(false);
         if (!token) return { success: false, error: 'No central session' };
 
@@ -273,11 +283,9 @@ window.LumenfallAuth = {
 };
 
 const initialToken = cleanHashAndReadToken();
-
-if (initialToken) {
-    establishSession(initialToken);
-} else {
-    requestParentToken(false)
-        .then((token) => establishSession(token))
-        .catch(() => establishSession(null));
-}
+// Prefer the live central identity over a cached token when embedded.
+// Fragment tokens remain supported for the existing production launcher.
+(async () => {
+    const parentToken = await requestParentToken(false);
+    await establishSession(parentToken || initialToken);
+})().catch(() => establishSession(null));
