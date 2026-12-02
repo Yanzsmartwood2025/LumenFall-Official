@@ -1,4 +1,4 @@
-import { DOOR_I, DOOR_I_FRONT_DEPTH, FOOT_OFFSET, groundAt, solidColumns } from './modular-terrain.js';
+import { DOOR_I, DOOR_I_FRONT_DEPTH, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, FOOT_OFFSET, groundAt, solidColumns } from './modular-terrain.js';
 
 const ART = 'assets/textures/door-i/';
 const TORCHES = [-25, -16, -8, 3, 13, 23];
@@ -37,8 +37,44 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         return pivot;
     });
 
-    // Decorative bevelled stones overlap the front of the physics mesh.
-    // Their crests stay below the corresponding walkable surface.
+    const pieceMaterial = name => own(new THREE.MeshStandardMaterial({
+        map: texture(ART + name + '-piece.webp'), alphaTest: .45,
+        side: THREE.DoubleSide, roughness: .83
+    }));
+    const floorPiece = pieceMaterial('floor');
+    const stairPiece = pieceMaterial('stair');
+    const ledgePiece = pieceMaterial('ledge');
+    const wallPiece = pieceMaterial('wall');
+    const frontZ = laneZ + DOOR_I_FRONT_DEPTH;
+    const columns = solidColumns();
+
+    // The cutouts are facade pieces in world space. The treads behind them
+    // still use the terrain profile so footsteps and jumps have solid support.
+    const drawnStairs = new Set();
+    const sections = [...DOOR_I.ground, ...DOOR_I.upper];
+    for (const { id, x0, x1, y } of columns) {
+        const section = sections.find(section => section.id === id);
+        if (section.steps) {
+            if (drawnStairs.has(id)) continue;
+            drawnStairs.add(id);
+            const low = Math.min(section.y0, section.y1) - FOOT_OFFSET;
+            const high = Math.max(section.y0, section.y1) - FOOT_OFFSET;
+            const height = high - low + 1.1;
+            const stairs = plane(section.x1 - section.x0, height, stairPiece,
+                (section.x0 + section.x1) / 2, high - height / 2 + .12, frontZ);
+            if (section.y1 < section.y0) stairs.scale.x = -1;
+            continue;
+        }
+        const raised = DOOR_I.upper.includes(section);
+        const count = Math.ceil((x1 - x0) / (raised ? 6 : 4.5));
+        const width = (x1 - x0) / count;
+        const height = raised ? 1.55 : 1.12;
+        for (let i = 0; i < count; i++) {
+            plane(width + .04, height, raised ? ledgePiece : floorPiece,
+                x0 + (i + .5) * width, y - FOOT_OFFSET - height / 2 + .14, frontZ);
+        }
+    }
+
     const stones = [];
     const grass = [];
     let seed = 917;
@@ -46,17 +82,18 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         return seed / 4294967296;
     };
-    for (const column of solidColumns()) {
+    for (const column of columns) {
         const width = column.x1 - column.x0;
         const count = Math.max(1, Math.round(width / 1.15));
         const pitch = width / count;
         const y = column.y - FOOT_OFFSET;
         for (let i = 0; i < count; i++) {
             const x = column.x0 + (i + .5) * pitch;
-            stones.push([x, y - .25 - random() * .13, laneZ + DOOR_I_FRONT_DEPTH + .02, pitch * (.47 + random() * .08), .22, .16 + random() * .1]);
-            if (random() < .26) {
-                for (let j = 0; j < 4; j++) {
-                    grass.push([x + (random() - .5) * .32, y + .02, laneZ + DOOR_I_FRONT_DEPTH - .16 + random() * .15, .06, .13 + random() * .19, 1]);
+            const edge = i === 0 || i === count - 1;
+            if (edge || random() < .24) {
+                for (let j = 0; j < 6; j++) {
+                    grass.push([x + (random() - .5) * .47, y + .025,
+                        frontZ - .36 + random() * .13, .075 + random() * .065, .18 + random() * .28, 1]);
                 }
             }
         }
@@ -72,12 +109,44 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         mesh.position.set(x, y, z);
         group.add(mesh);
     };
+    const gateY = groundAt(DOOR_I_GATE_X) - FOOT_OFFSET;
+    const gateZ = laneZ + DOOR_I_GATE_DEPTH;
+    const portal = new THREE.Shape();
+    portal.moveTo(-7.35, 0);
+    portal.lineTo(-3.47, 0);
+    portal.lineTo(-3.47, 4.35);
+    portal.quadraticCurveTo(-3.47, 7.72, 0, 7.72);
+    portal.quadraticCurveTo(3.47, 7.72, 3.47, 4.35);
+    portal.lineTo(3.47, 0);
+    portal.lineTo(7.35, 0);
+    portal.lineTo(7.35, 12.5);
+    portal.lineTo(-7.35, 12.5);
+    portal.closePath();
+    const surround = new THREE.Mesh(own(new THREE.ExtrudeGeometry(portal, {
+        depth: .65, bevelEnabled: false, curveSegments: 12
+    })), stone);
+    surround.position.set(DOOR_I_GATE_X, gateY, gateZ - .17);
+    const portalUv = surround.geometry.attributes.uv;
+    for (let i = 0; i < portalUv.count; i++) {
+        portalUv.setXY(i, portalUv.getX(i) / 3.2, portalUv.getY(i) / 3.2);
+    }
+    group.add(surround);
+    const recess = own(new THREE.MeshStandardMaterial({ color: 0x161b20, roughness: 1 }));
+    plane(7.3, 7.9, recess, DOOR_I_GATE_X, gateY + 3.95, gateZ - .69);
+    for (const side of [-1, 1]) {
+        plane(3.65, 8.5, wallPiece, DOOR_I_GATE_X + side * 5.28, gateY + 4.3, gateZ + .51);
+    }
+    plane(8.1, 4.3, wallPiece, DOOR_I_GATE_X, gateY + 10.05, gateZ + .51);
+
     // The end walls extend from the front edge all the way behind the backdrop.
     // Opaque masonry beyond them covers the view when the camera is near an end.
     for (const x of [DOOR_I.minX, DOOR_I.maxX]) {
         const side = Math.sign(x);
         wall(1.8, 31, 16, x + side * .9, 10, laneZ - 7.3);
         wall(32, 31, 1.2, x + side * 16, 10, laneZ - .05);
+        for (let row = 0; row < 3; row++) {
+            plane(6.4, 5.9, wallPiece, x + side * 3.2, -1.4 + row * 5.3, laneZ + .59 + row * .01);
+        }
         for (let row = 0; row < 15; row++) {
             for (let depth = 0; depth < 8; depth++) {
                 stones.push([x + side * (.87 + random() * .35), -2.5 + row * 1.24,
@@ -117,9 +186,21 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     const blade = new THREE.BufferGeometry();
     blade.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .47, 1, .16], 3));
     blade.computeVertexNormals();
-    instances(blade, own(new THREE.MeshStandardMaterial({
-        color: 0x53633d, roughness: 1, side: THREE.DoubleSide
-    })), grass, .9);
+    const grassTime = { value: 0 };
+    const grassMaterial = own(new THREE.MeshStandardMaterial({
+        color: 0x82984b, emissive: 0x1f290c, roughness: 1, side: THREE.DoubleSide
+    }));
+    grassMaterial.onBeforeCompile = shader => {
+        shader.uniforms.grassTime = grassTime;
+        shader.vertexShader = 'uniform float grassTime;\n' + shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            float sway = sin(grassTime * 2.4 + instanceMatrix[3].x * .68);
+            float gust = .32 + .24 * sin(grassTime * .78);
+            transformed.x += position.y * position.y * (sway * gust + .2);`
+        );
+    };
+    instances(blade, grassMaterial, grass, .8);
 
     const water = own(new THREE.ShaderMaterial({
         uniforms: { time: { value: 0 }, fire: { value: 0 }, lightX: { value: .5 } },
@@ -208,6 +289,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         maps: { topMap: tread, sideMap: masonry },
         update(dt, cameraX) {
             time += dt;
+            grassTime.value = time;
             backdrop.position.x = cameraX * .24;
             chains.forEach((chain, i) => { chain.rotation.z = Math.sin(time * .77 + i) * .035; });
             const phase = time * .26;

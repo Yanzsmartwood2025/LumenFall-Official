@@ -1,5 +1,5 @@
 // --- src/game.js (Lógica Principal) ---
-import { DOOR_I, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, buildTerrain } from './levels/modular-terrain.js';
+import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, buildTerrain } from './levels/modular-terrain.js';
 import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
 import { terrainPreview } from './levels/door-i-preview.js';
 
@@ -142,7 +142,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function getAudioBusForName(name) {
-            if (name === 'ambiente') return ambienceAudioBus;
+            if (name === 'ambiente' || name === 'door_i_wind') return ambienceAudioBus;
             if (name.startsWith('enemy1_')) return enemyAudioBus;
             if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('thunder_')) {
                 return worldAudioBus;
@@ -1480,9 +1480,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             });
             const deltaTime = Math.min(clock.getDelta(), 0.05);
             doorIAtmosphere?.update(deltaTime, camera.position.x);
-            if (doorIAtmosphere && !isPaused && !window.isCinematic) {
+            if (doorIAtmosphere && !isPaused && !window.isCinematic && audioContext.state === 'running') {
+                if (!audioSources.door_i_wind) playAudio('door_i_wind', true, 1, .31);
                 doorIMoanTimer -= deltaTime;
-                if (doorIMoanTimer <= 0 && audioContext.state === 'running') {
+                if (doorIMoanTimer <= 0) {
                     playAudio('door_i_moan_' + doorIMoanIndex, false, .94 + Math.random() * .12, .26);
                     doorIMoanIndex = 1 - doorIMoanIndex;
                     doorIMoanTimer = 14 + Math.random() * 13;
@@ -1827,6 +1828,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['pasos', 'assets/audio/characters/joziel/pasos-joziel.mp3'],
             ['ambiente', 'assets/audio/ambience/dungeons/calabozo_de_piedra.mp3'],
             ['puerta', 'assets/audio/puerta-calabozo.mp3'],
+            ['door_i_wind', 'assets/audio/ambience/door-i-wind.mp3'],
             ['door_i_moan_0', 'assets/audio/ambience/door-i-moan-0.mp3'],
             ['door_i_moan_1', 'assets/audio/ambience/door-i-moan-1.mp3'],
             ['fantasma_lamento', 'assets/audio/voz-fantasma.mp3'],
@@ -1983,6 +1985,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (isPaused) return;
             isPaused = true;
             stopAudio('ambiente');
+            stopAudio('door_i_wind');
             stopAudio('pasos');
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
@@ -4247,7 +4250,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 gateGroup.position.x = gateData.x;
                 const gateY = levelData.id === 'room_1' ? groundAt(gateData.x)-GAMEPLAY_LANE_FOOT_Y : 0;
                 gateGroup.position.y = gateY;
-                gateGroup.position.z = levelData.id === 'room_1' ? GAMEPLAY_LANE_Z - 3.7 : camera.position.z - roomDepth;
+                gateGroup.position.z = levelData.id === 'room_1' ? GAMEPLAY_LANE_Z + DOOR_I_GATE_DEPTH : camera.position.z - roomDepth;
                 scene.add(gateGroup);
 
                 // One source of truth for visuals + interaction.
@@ -4320,6 +4323,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 modularTerrain = null;
                 doorIAtmosphere.dispose();
                 doorIAtmosphere = null;
+                stopAudio('door_i_wind');
                 stopAudio('door_i_moan_0');
                 stopAudio('door_i_moan_1');
                 directionalLight.intensity = .5;
@@ -4458,7 +4462,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 ],
                 specters: [], // Cleared
             },
-            room_1: { id: 'room_1', name: 'El calabozo', gates: [{ id: 'return_1', x: -20.5, destination: 'dungeon_1', numeral: 'I' }], specters: [] },
+            room_1: { id: 'room_1', name: 'El calabozo', gates: [{ id: 'return_1', x: DOOR_I_GATE_X, destination: 'dungeon_1', numeral: 'I' }], specters: [] },
             room_2: { id: 'room_2', name: 'Habitación 2', gates: [{ id: 'return_2', x: 0, destination: 'dungeon_1', numeral: 'II' }], specters: [] },
             room_3: { id: 'room_3', name: 'Habitación 3', gates: [{ id: 'return_3', x: 0, destination: 'dungeon_1', numeral: 'III' }], specters: [] },
             room_4: { id: 'room_4', name: 'Habitación 4', gates: [{ id: 'return_4', x: 0, destination: 'dungeon_1', numeral: 'IV' }], specters: [] },

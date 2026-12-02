@@ -3,6 +3,8 @@
 export const FOOT_OFFSET=.8;
 export const DOOR_I_FRONT_DEPTH=.72;
 export const JOZIEL_WALL_RADIUS=1.12;
+export const DOOR_I_GATE_X=-20.5;
+export const DOOR_I_GATE_DEPTH=-3.7;
 const EPS=.0001,MAX_STEP=.55;
 export const DOOR_I=Object.freeze({
   "entryX": -24,
@@ -22,7 +24,7 @@ export const DOOR_I=Object.freeze({
       "x1": -6,
       "y0": 4,
       "y1": 0.8,
-      "steps": 8
+      "steps": 6
     },
     {
       "id": "arena",
@@ -37,7 +39,7 @@ export const DOOR_I=Object.freeze({
       "x1": 26,
       "y0": 0.8,
       "y1": 4,
-      "steps": 8
+      "steps": 6
     },
     {
       "id": "end",
@@ -134,7 +136,7 @@ export function buildTerrain(THREE, scene, {topMap,sideMap, laneZ=2, layout=DOOR
     const vertices=[a,b,c,a,c,d], uv=[[0,0],[u,0],[u,v],[0,0],[u,v],[0,v]];
     for(let i=0;i<6;i++){batch.p.push(...vertices[i]);batch.n.push(...normal);batch.uv.push(...uv[i]);}
   }
-  const z0=laneZ-4,z1=laneZ+DOOR_I_FRONT_DEPTH;
+  const z0=laneZ-4,z1=laneZ+DOOR_I_FRONT_DEPTH-.16;
   function block(x0,x1,y,depth,zBack=z0,zFront=z1,coatTop=true) {
     const bottom=y-depth,w=x1-x0,d=zFront-zBack;
     quad(batches[0],[x0,y,zFront],[x1,y,zFront],[x1,y,zBack],[x0,y,zBack],[0,1,0],w/3,d/3);
