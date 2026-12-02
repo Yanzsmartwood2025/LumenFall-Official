@@ -1,6 +1,8 @@
 // Door I: reusable 2.5D terrain, collision and visual construction.
 // Coordinates are world units; y represents the existing character foot pivot.
 export const FOOT_OFFSET=.8;
+export const DOOR_I_FRONT_DEPTH=.72;
+export const JOZIEL_WALL_RADIUS=1.12;
 const EPS=.0001,MAX_STEP=.55;
 export const DOOR_I=Object.freeze({
   "entryX": -24,
@@ -88,6 +90,7 @@ function columnAt(x,layout=DOOR_I){const cs=layout===DOOR_I?COLUMNS:solidColumns
 export function groundAt(x,layout=DOOR_I){return columnAt(x,layout)?.y??null;}
 export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout=DOOR_I){
  const cols=layout===DOOR_I?COLUMNS:solidColumns(layout);
+ x=Math.max(layout.minX+radius,Math.min(layout.maxX-radius,x));
  const prev=groundAt(oldX,layout);
  const direction=Math.sign(x-oldX);let blocked=false;
  // Solid columns extend down to the common foundation. A step can only be
@@ -97,12 +100,12 @@ export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout
   for(const col of ordered){
    const face=direction>0?col.x0:col.x1;
    const boundary=face-direction*radius;
-   const crossed=direction>0?oldX<=boundary+EPS&&x>boundary:oldX>=boundary-EPS&&x<boundary;
+   const crossed=direction>0?oldX<face&&x>boundary:oldX>face&&x<boundary;
    if(!crossed)continue;
    const adjacent=groundAt(face-direction*.001,layout);
    const riser=col.y-(adjacent??prev??col.y);
    const walkable=grounded&&riser<=MAX_STEP&&Math.abs(oldY-(adjacent??oldY))<=MAX_STEP+EPS;
-   if(!walkable&&riser>MAX_STEP&&Math.max(oldY,y)<col.y-EPS){x=boundary;blocked=true;break;}
+   if(!walkable&&riser>MAX_STEP&&y<col.y-EPS){x=boundary;blocked=true;break;}
   }
  }
  let h=groundAt(x,layout);
@@ -119,28 +122,28 @@ export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout
 export function buildTerrain(THREE, scene, {topMap,sideMap, laneZ=2, layout=DOOR_I, sheen=true}={}) {
   const group=new THREE.Group(); group.name='door-i-modular-terrain';
   const owned=[];
-  const top=new THREE.MeshStandardMaterial({map:topMap||null,color:0x777b80,roughness:.63,metalness:.04});
-  const side=new THREE.MeshStandardMaterial({map:sideMap||null,color:0x55585c,roughness:.88,metalness:0});
+  const top=new THREE.MeshStandardMaterial({map:topMap||null,color:0xb2b9bd,roughness:.76,metalness:.04});
+  const side=new THREE.MeshStandardMaterial({map:sideMap||null,color:0xa2a6ac,roughness:.86,metalness:0});
   // No environment capture, transmission, mirrors or real-time reflection pass.
   // A thin specular overlay approximates damp stone under the existing lights.
   const coat=new THREE.MeshPhongMaterial({color:0x85939e,specular:0xffffff,shininess:45,
-    transparent:true,opacity:.12,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+    transparent:true,opacity:.055,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   owned.push(top,side,coat);
   const batches=[{p:[],n:[],uv:[]},{p:[],n:[],uv:[]},{p:[],n:[],uv:[]}];
   function quad(batch,a,b,c,d,normal,u=1,v=1) {
     const vertices=[a,b,c,a,c,d], uv=[[0,0],[u,0],[u,v],[0,0],[u,v],[0,v]];
     for(let i=0;i<6;i++){batch.p.push(...vertices[i]);batch.n.push(...normal);batch.uv.push(...uv[i]);}
   }
-  const z0=laneZ-4,z1=laneZ+1.8;
+  const z0=laneZ-4,z1=laneZ+DOOR_I_FRONT_DEPTH;
   function block(x0,x1,y,depth,zBack=z0,zFront=z1,coatTop=true) {
     const bottom=y-depth,w=x1-x0,d=zFront-zBack;
-    quad(batches[0],[x0,y,zFront],[x1,y,zFront],[x1,y,zBack],[x0,y,zBack],[0,1,0],w/4,d/4);
+    quad(batches[0],[x0,y,zFront],[x1,y,zFront],[x1,y,zBack],[x0,y,zBack],[0,1,0],w/3,d/3);
     if(sheen&&coatTop) quad(batches[2],[x0,y+.018,zFront],[x1,y+.018,zFront],[x1,y+.018,zBack],[x0,y+.018,zBack],[0,1,0]);
-    quad(batches[1],[x0,bottom,zFront],[x1,bottom,zFront],[x1,y,zFront],[x0,y,zFront],[0,0,1],w/4,depth/4);
-    quad(batches[1],[x1,bottom,zBack],[x0,bottom,zBack],[x0,y,zBack],[x1,y,zBack],[0,0,-1],w/4,depth/4);
-    quad(batches[1],[x0,bottom,zBack],[x0,bottom,zFront],[x0,y,zFront],[x0,y,zBack],[-1,0,0],d/4,depth/4);
-    quad(batches[1],[x1,bottom,zFront],[x1,bottom,zBack],[x1,y,zBack],[x1,y,zFront],[1,0,0],d/4,depth/4);
-    quad(batches[1],[x0,bottom,zBack],[x1,bottom,zBack],[x1,bottom,zFront],[x0,bottom,zFront],[0,-1,0],w/4,d/4);
+    quad(batches[1],[x0,bottom,zFront],[x1,bottom,zFront],[x1,y,zFront],[x0,y,zFront],[0,0,1],w/3,depth/3);
+    quad(batches[1],[x1,bottom,zBack],[x0,bottom,zBack],[x0,y,zBack],[x1,y,zBack],[0,0,-1],w/3,depth/3);
+    quad(batches[1],[x0,bottom,zBack],[x0,bottom,zFront],[x0,y,zFront],[x0,y,zBack],[-1,0,0],d/3,depth/3);
+    quad(batches[1],[x1,bottom,zFront],[x1,bottom,zBack],[x1,y,zBack],[x1,y,zFront],[1,0,0],d/3,depth/3);
+    quad(batches[1],[x0,bottom,zBack],[x1,bottom,zBack],[x1,bottom,zFront],[x0,bottom,zFront],[0,-1,0],w/3,d/3);
   }
   // Same columns feed collision and render. Every tread and raised platform
   // has a continuous solid masonry body down to the foundation.

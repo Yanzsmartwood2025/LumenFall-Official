@@ -1,7 +1,7 @@
-import { DOOR_I, FOOT_OFFSET, solidColumns } from './modular-terrain.js';
+import { DOOR_I, DOOR_I_FRONT_DEPTH, FOOT_OFFSET, groundAt, solidColumns } from './modular-terrain.js';
 
 const ART = 'assets/textures/door-i/';
-const TORCHES = [-23, -11, 1, 13, 24];
+const TORCHES = [-25, -16, -8, 3, 13, 23];
 
 export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     const group = new THREE.Group();
@@ -16,14 +16,14 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     };
     const masonry = texture(ART + 'masonry.webp', true);
     const tread = texture(ART + 'tread.webp', true);
-    const stone = own(new THREE.MeshStandardMaterial({ map: masonry, color: 0x858990, roughness: .78 }));
+    const stone = own(new THREE.MeshStandardMaterial({ map: masonry, color: 0xb1b7bc, roughness: .78 }));
     const plane = (width, height, material, x, y, z) => {
         const mesh = new THREE.Mesh(own(new THREE.PlaneGeometry(width, height)), material);
         mesh.position.set(x, y, z);
         group.add(mesh);
         return mesh;
     };
-    const scenery = own(new THREE.MeshBasicMaterial({ map: texture(ART + 'arches.webp'), color: 0x89929e }));
+    const scenery = own(new THREE.MeshBasicMaterial({ map: texture(ART + 'arches.webp'), color: 0xd5d9df }));
     const backdrop = plane(86, 48.375, scenery, 0, 14.5, laneZ - 13);
     const iron = own(new THREE.MeshStandardMaterial({
         map: texture(ART + 'chain.webp'), alphaTest: .48, side: THREE.DoubleSide, roughness: .58
@@ -53,25 +53,42 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         const y = column.y - FOOT_OFFSET;
         for (let i = 0; i < count; i++) {
             const x = column.x0 + (i + .5) * pitch;
-            stones.push([x, y - .25 - random() * .13, laneZ + 1.81, pitch * (.47 + random() * .08), .22, .16 + random() * .1]);
+            stones.push([x, y - .25 - random() * .13, laneZ + DOOR_I_FRONT_DEPTH + .02, pitch * (.47 + random() * .08), .22, .16 + random() * .1]);
             if (random() < .26) {
                 for (let j = 0; j < 4; j++) {
-                    grass.push([x + (random() - .5) * .32, y + .02, laneZ + 1.65 + random() * .15, .06, .13 + random() * .19, 1]);
+                    grass.push([x + (random() - .5) * .32, y + .02, laneZ + DOOR_I_FRONT_DEPTH - .16 + random() * .15, .06, .13 + random() * .19, 1]);
                 }
             }
         }
     }
-    // Limit walls line the same bounds used by movement.
+    const wall = (width, height, depth, x, y, z) => {
+        const mesh = new THREE.Mesh(own(new THREE.BoxGeometry(width, height, depth)), stone);
+        const uv = mesh.geometry.attributes.uv;
+        for (let i = 0; i < uv.count; i++) {
+            const face = Math.floor(i / 4);
+            uv.setXY(i, uv.getX(i) * (face < 2 ? depth : width) / 2.8,
+                uv.getY(i) * (face === 2 || face === 3 ? depth : height) / 2.8);
+        }
+        mesh.position.set(x, y, z);
+        group.add(mesh);
+    };
+    // The end walls extend from the front edge all the way behind the backdrop.
+    // Opaque masonry beyond them covers the view when the camera is near an end.
     for (const x of [DOOR_I.minX, DOOR_I.maxX]) {
-        for (let row = 0; row < 11; row++) {
-            for (let depth = 0; depth < 5; depth++) {
-                stones.push([
-                    x + Math.sign(x) * (.3 + random() * .45), -2.5 + row * 1.24,
-                    laneZ - 5 + depth * 1.42, .72 + random() * .36, .62 + random() * .09, .78
-                ]);
+        const side = Math.sign(x);
+        wall(1.8, 31, 16, x + side * .9, 10, laneZ - 7.3);
+        wall(32, 31, 1.2, x + side * 16, 10, laneZ - .05);
+        for (let row = 0; row < 15; row++) {
+            for (let depth = 0; depth < 8; depth++) {
+                stones.push([x + side * (.87 + random() * .35), -2.5 + row * 1.24,
+                    laneZ - 10 + depth * 1.42, .69 + random() * .14, .62 + random() * .09, .78]);
             }
         }
     }
+    TORCHES.forEach(x => {
+        const floorY = groundAt(x) - FOOT_OFFSET;
+        wall(1, 3, .65, x, floorY + 1.5, laneZ - 3.25);
+    });
     const dummy = new THREE.Object3D();
     const instances = (geometry, material, entries, rotation) => {
         const mesh = new THREE.InstancedMesh(own(geometry), material, entries.length);
@@ -105,7 +122,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     })), grass, .9);
 
     const water = own(new THREE.ShaderMaterial({
-        uniforms: { time: { value: 0 }, fire: { value: 0 } },
+        uniforms: { time: { value: 0 }, fire: { value: 0 }, lightX: { value: .5 } },
         vertexShader: `
             varying vec2 waterUv;
             void main() {
@@ -115,28 +132,44 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
         fragmentShader: `
             uniform float time;
             uniform float fire;
+            uniform float lightX;
             varying vec2 waterUv;
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+            }
+            float noise(vec2 p) {
+                vec2 i = floor(p), f = fract(p);
+                vec2 blend = f * f * (3.0 - 2.0 * f);
+                return mix(mix(hash(i), hash(i + vec2(1,0)), blend.x),
+                    mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), blend.x), blend.y);
+            }
             void main() {
                 vec2 uv = waterUv;
-                float wave = sin(uv.x * 119.0 + uv.y * 24.0 - time * 2.1);
-                wave += sin(uv.x * 217.0 - uv.y * 35.0 + time * 1.4);
-                vec3 color = mix(vec3(.022,.049,.052), vec3(.087,.19,.20), .22 + .13 * wave);
-                vec2 cell = vec2(uv.x * 62.0, uv.y);
-                float id = floor(cell.x);
-                float phase = fract(time * (.27 + .07 * mod(id, 4.0)) + sin(id * 7.1));
-                float radius = .065 + .02 * sin(id);
-                float ring = 1.0 - smoothstep(.018, .04, abs(length(vec2((fract(cell.x) - .5) * 1.8, uv.y - phase)) - radius));
-                color += vec3(.18,.31,.33) * ring * (1.0 - phase) * step(.74, fract(sin(id * 13.7) * 431.4));
-                color += vec3(.10,.25,.29) * fire * pow(.5 + .5 * sin(uv.x * 124.0 + time), 8.0);
+                vec2 p = uv * vec2(125.0, 7.0);
+                float swell = noise(p * .34 + vec2(-time * .25, time * .31));
+                float ripples = noise(p * 1.45 + vec2(swell * 1.75 - time * .44, time * .21));
+                float surface = ripples * .7 + swell * .3;
+                vec3 color = mix(vec3(.014,.032,.044), vec3(.075,.153,.174), surface);
+                float reflected = pow(max(0.0, 1.0 - abs(uv.x - lightX) * 11.0), 2.0);
+                color += vec3(.13,.29,.42) * fire * reflected * smoothstep(.48,.85,surface);
+                color += vec3(.08,.12,.13) * smoothstep(.55,.9,surface) * (.3 + uv.y);
+                vec2 cells = uv * vec2(46.0, 3.0);
+                vec2 id = floor(cells);
+                float shift = hash(id);
+                float phase = fract(time * (.3 + shift * .34) + shift * 6.0);
+                vec2 bubble = (fract(cells) - vec2(.24 + shift * .52, .25 + phase * .44)) * vec2(1.4, .62);
+                float rim = 1.0 - smoothstep(.009,.025, abs(length(bubble) - (.03 + shift * .045) * phase));
+                color += vec3(.18,.30,.35) * rim * sin(phase * 3.14159) * step(.91,shift);
+                color *= .53 + .47 * smoothstep(0.0,.17,uv.y) * smoothstep(0.0,.1,1.0-uv.y);
                 gl_FragColor = vec4(color, 1.0);
             }`
     }));
-    const channel = plane(61, 2.1, water, 0, -2.36, laneZ + 3.2);
-    channel.rotation.x = -0.73;
+    const channel = plane(56, 2.65, water, 0, -2.36, laneZ + 2.7);
+    channel.rotation.x = -1.03;
 
     const frames = Array.from({ length: 8 }, (_, i) => texture(ART + 'bat-' + i + '.webp'));
     const batMaterial = own(new THREE.SpriteMaterial({
-        map: frames[0], color: 0xa9adb5, alphaTest: .38, depthWrite: false
+        map: frames[0], color: 0xe9e3e0, alphaTest: .38, depthWrite: false
     }));
     const bat = new THREE.Sprite(batMaterial);
     group.add(bat);
@@ -146,10 +179,16 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
     const flameMaterial = own(new THREE.SpriteMaterial({
         map: fireMap, color: 0x459cff, blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    const flames = TORCHES.map((x, i) => {
+    const bracket = own(new THREE.MeshStandardMaterial({ color: 0x3e3832, metalness: .55, roughness: .64 }));
+    const mount = own(new THREE.CylinderGeometry(.16, .07, .58, 8));
+    const flames = TORCHES.map(x => {
         const sprite = new THREE.Sprite(flameMaterial);
-        const y = [5.3, 3.7, 2.4, 3, 6.2][i];
-        sprite.position.set(x, y, laneZ - 1.8);
+        const y = groundAt(x) - FOOT_OFFSET + 2.75;
+        const holder = new THREE.Mesh(mount, bracket);
+        holder.position.set(x, y - .37, laneZ - 2.76);
+        holder.rotation.x = .37;
+        group.add(holder);
+        sprite.position.set(x, y + .08, laneZ - 2.53);
         sprite.scale.setScalar(2.15);
         group.add(sprite);
         return sprite;
@@ -173,15 +212,15 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
             chains.forEach((chain, i) => { chain.rotation.z = Math.sin(time * .77 + i) * .035; });
             const phase = time * .26;
             const near = .5 + .5 * Math.sin(phase * .41);
-            bat.position.set(Math.sin(phase) * 32, 7.3 + Math.sin(time * 2) * .55, laneZ - 8 + near * 4.2);
-            bat.scale.setScalar(1.1 + near * .7);
+            bat.position.set(Math.sin(phase + 4.3) * 25, 7.7 + Math.sin(time * 2) * .72, laneZ - 8 + near * 4.2);
+            bat.scale.setScalar(1.5 + near * .85);
             batMaterial.map = frames[Math.floor(time * 12) % frames.length];
 
             const frame = Math.floor(time * 20) % 16;
             fireMap.offset.set((frame % 8) / 8, frame < 8 ? .5 : 0);
             flames.forEach((flame, i) => {
                 const cycle = (time + i * 3.13) % 19;
-                const ignition = Math.max(0, Math.min(1, cycle, 17.5 - cycle));
+                const ignition = .75 + .25 * Math.max(0, Math.min(1, cycle, 17.5 - cycle));
                 const power = ignition * (1.95 + .32 * Math.sin(time * 17 + i) + .23 * Math.sin(time * 31));
                 flameStates[i] = power;
                 flame.visible = power > .01;
@@ -204,7 +243,8 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader }) {
                 light.intensity = flameStates[index] * 1.65;
             });
             water.uniforms.time.value = time;
-            water.uniforms.fire.value = flameStates[first] * .44;
+            water.uniforms.fire.value = flameStates[first] * .42;
+            water.uniforms.lightX.value = .5 + TORCHES[first] / 56;
         },
         dispose() {
             scene.remove(group);
