@@ -1,0 +1,400 @@
+{
+  "character": "joziel",
+  "formatVersion": 1,
+  "atlas": {
+    "frameWidth": 256,
+    "frameHeight": 256,
+    "groundAnchor": [
+      128,
+      240
+    ],
+    "standingHeight": 220,
+    "order": "left-to-right"
+  },
+  "animations": [
+    {
+      "id": "lever-pull",
+      "status": "selected",
+      "source": "sources/lever-pull.png",
+      "originalName": "1000261763.png",
+      "sourceSha256": "10c4c77b64ec66568abb5fac11a0c71b54364b28c33cd42c899972f4c56a3dee",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/lever-pull-right.webp"
+        },
+        "left": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/lever-pull-left.webp"
+        }
+      }
+    },
+    {
+      "id": "crouch",
+      "status": "selected",
+      "source": "sources/crouch.png",
+      "originalName": "1000261777.png",
+      "sourceSha256": "7b55ffa1cd9ce79debc86ce2a90bee2f1e5dd361c5a782aa5a59b7e4d27ee4f0",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/crouch-right.webp"
+        },
+        "left": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/crouch-left.webp"
+        }
+      }
+    },
+    {
+      "id": "crouch-alternate-right",
+      "status": "alternate",
+      "source": "sources/crouch-alternate-right.png",
+      "originalName": "1000261778.png",
+      "sourceSha256": "c6ab6db4ca177a25a25c1c15214263258abd026787cb37d90310f8b3cd09cda6",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 6,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            724
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/crouch-alternate-right.webp"
+        }
+      }
+    },
+    {
+      "id": "crouch-alternate-left",
+      "status": "alternate",
+      "source": "sources/crouch-alternate-left.png",
+      "originalName": "1000261779.png",
+      "sourceSha256": "bc1e7917f29d18048eda65ca54e3e4732074a29714e60926f111ad20ad264d16",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "left": {
+          "frameCount": 7,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            724
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/crouch-alternate-left.webp"
+        }
+      }
+    },
+    {
+      "id": "melee-combo",
+      "status": "source-only",
+      "source": "sources/melee-combo.png",
+      "originalName": "1000261780.png",
+      "sourceSha256": "e4d506cd8fe5724123db7b6abf9af369d857c4eb172096e9a0317c95e6f0afd3",
+      "sourceSize": [
+        1536,
+        1024
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            0,
+            1536,
+            512
+          ],
+          "tattooReview": false
+        },
+        "left": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            512,
+            1536,
+            1024
+          ],
+          "tattooReview": false
+        }
+      }
+    },
+    {
+      "id": "idle-gesture",
+      "status": "selected",
+      "source": "sources/idle-gesture.png",
+      "originalName": "1000261781.png",
+      "sourceSha256": "bcf87b6747027a3419e6233b84cc2830f3b327db4257f8af81715402370beed9",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/idle-gesture-right.webp"
+        },
+        "left": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/idle-gesture-left.webp"
+        }
+      }
+    },
+    {
+      "id": "hurt-airborne-knockdown",
+      "status": "source-only",
+      "source": "sources/hurt-airborne-knockdown.png",
+      "originalName": "1000261782.png",
+      "sourceSha256": "8d2666950167cfe51659ff5bf4bb2a90707042048ba646b4d60b7f9e09832c4c",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 11,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "tattooReview": false
+        },
+        "left": {
+          "frameCount": 11,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "tattooReview": true
+        }
+      }
+    },
+    {
+      "id": "hurt-stagger-recovery",
+      "status": "selected",
+      "source": "sources/hurt-stagger-recovery.png",
+      "originalName": "1000261783.png",
+      "sourceSha256": "68e75ab482dc1892dfd969fe0d1a485d501f96e0d5196e0a87e2ba97947baea8",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 9,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/hurt-stagger-recovery-right.webp"
+        },
+        "left": {
+          "frameCount": 9,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/hurt-stagger-recovery-left.webp"
+        }
+      }
+    },
+    {
+      "id": "hurt-backward-knockdown",
+      "status": "source-only",
+      "source": "sources/hurt-backward-knockdown.png",
+      "originalName": "1000261784.png",
+      "sourceSha256": "d4f844b9f68d2a18b701136ac3d7cd5a66b4a0b3a891058e202456832352f41c",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 10,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "tattooReview": false
+        },
+        "left": {
+          "frameCount": 10,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "tattooReview": false
+        }
+      }
+    },
+    {
+      "id": "energy-charge",
+      "status": "selected",
+      "source": "sources/energy-charge.png",
+      "originalName": "1000261785.png",
+      "sourceSha256": "6ac0946efe225ec374c91006498f1db3ee17883459101f892d7f21a392f7e21d",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "tattooReview": false,
+          "atlas": "atlases/energy-charge-right.webp"
+        },
+        "left": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "tattooReview": true,
+          "atlas": "atlases/energy-charge-left.webp"
+        }
+      }
+    },
+    {
+      "id": "ground-slide-right",
+      "status": "selected",
+      "source": "sources/ground-slide-right.png",
+      "originalName": "1000261786.png",
+      "sourceSha256": "2b145d0c9b3ef69a289eb3b895b184cdb9f001f4a8497a0c33a022ab7aa9bcc3",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 14,
+          "sourceBands": [
+            [
+              0,
+              0,
+              2172,
+              362
+            ],
+            [
+              0,
+              362,
+              2172,
+              724
+            ]
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-slide-right.webp"
+        }
+      }
+    },
+    {
+      "id": "ground-slide-left",
+      "status": "selected",
+      "source": "sources/ground-slide-left.png",
+      "originalName": "1000261787.png",
+      "sourceSha256": "03d30641d3cc4a99dd9390f169c45270e65331c3ca694bf543e01daa0ea67e90",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "left": {
+          "frameCount": 14,
+          "sourceBands": [
+            [
+              0,
+              0,
+              2172,
+              362
+            ],
+            [
+              0,
+              362,
+              2172,
+              724
+            ]
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-slide-left.webp"
+        }
+      }
+    }
+  ]
+}

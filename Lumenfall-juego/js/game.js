@@ -1,8 +1,23 @@
+import { DOOR_I_FIXTURE_X } from './levels/door-i-passage.js';
 // --- src/game.js (Lógica Principal) ---
-import { DOOR_I, groundAt, resolveFeet, buildTerrain } from './levels/modular-terrain.js';
+import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, traceDoorITerrain, buildTerrain } from './levels/modular-terrain.js';
+import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
+import { createDoorIMap, DOOR_I_ROUTE } from './levels/door-i-map.js';
+import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable, pulseHaptics, stopHaptics } from './game-settings.js';
+import { DOOR_I_INTERIORS } from './levels/door-i-interiors.js';
+import { buildDoorIInterior } from './levels/build-door-i-interior.js';
+import { terrainPreview } from './levels/door-i-preview.js';
+import { ACTION_CLIPS, loadActionTextures, actionTexture, createSlideEffects } from './joziel-actions.js';
+
 let modularTerrain = null;
-let modularMaps = null;
-const terrainPreview = /^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(location.hostname) && new URLSearchParams(location.search).get('guest') === '1';
+let doorIAtmosphere = null;
+let doorIInterior = null;
+const visitedDoorIModules = new Set();
+let doorIMoanTimer = 0;
+const doorIFixtures = { lever: false, doorOpen: false };
+let doorIMoanIndex = 0;
+let roomEncounterCuePlayed = false;
+const DOOR_I_MOANS = [0, 1, 2, 3].map(index => 'door_i_moan_' + index);
 function reportPreviewError(error) { if(!terrainPreview)return; const el=document.getElementById('terrain-preview-status'); if(el){el.hidden=false;el.textContent='Error de inicio: '+(error?.message||String(error));} }
 
 
@@ -22,17 +37,32 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const CHARACTER_SPRITE_WIDTH = 4.2;
         const CHARACTER_SPRITE_HEIGHT = 4.2;
 
+        // Palm coordinates in the aligned 192 px attack cells, at release.
+        const SHOT_RELEASE = {
+            left: { frame: 2, x: 27, y: 97 },
+            right: { frame: 5, x: 153, y: 94 }
+        };
+        // Leading boot coordinates in each aligned slide cell that touches the ground.
+        const SLIDE_BOOT = {
+            right: [[165, 186], [174, 188], [175, 185], [156, 187]],
+            left: [[32, 189], [41, 189], [36, 188], [43, 189]],
+        };
+        const IDLE_GESTURE_DELAY = 4;
+        const IDLE_GESTURE_FRAME_SECONDS = .15;
+        const IDLE_GESTURE_FRAMES = 8;
+
         const assetUrls = {
-            runningSprite: 'assets/sprites/Joziel/Movimiento/Correr-1.png',
-            runningBackSprite: 'assets/sprites/Joziel/Movimiento-B/Movimiento-B-1.png',
+            runningSprite: 'assets/sprites/aligned/joziel-run-right.webp',
+            runningBackSprite: 'assets/sprites/aligned/joziel-run-left.webp',
             runningShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Sombra-correr_128.jpg',
-            idleSprite: 'assets/sprites/Joziel/Movimiento/Joziel_Idle_V2.png',
-            idleBackSprite: 'assets/sprites/Joziel/Movimiento/Joziel_Idle_V2.png',
+            idleSprite: 'assets/sprites/aligned/joziel-idle-right.webp',
+            idleBackSprite: 'assets/sprites/aligned/joziel-idle-left.webp',
+            idleGestureSprite: 'assets/sprites/aligned/joziel-idle-gesture.webp',
             idleShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Idle-sombra_128.jpg',
-            attackSprite: 'assets/sprites/Joziel/Movimiento/disparo-derecha-1.png',
-            attackBackSprite: 'assets/sprites/Joziel/Movimiento/disparo-izquierda-1.png',
-            jumpSprite: 'assets/sprites/Joziel/Movimiento/saltar.png',
-            jumpBackSprite: 'assets/sprites/Joziel/Movimiento-B/saltar-b.png',
+            attackSprite: 'assets/sprites/aligned/joziel-shoot-right.webp',
+            attackBackSprite: 'assets/sprites/aligned/joziel-shoot-left.webp',
+            jumpSprite: 'assets/sprites/aligned/joziel-jump-right.webp',
+            jumpBackSprite: 'assets/sprites/aligned/joziel-jump-left.webp',
             sparkParticle: 'assets/textures/vfx/chispa.jpg',
             wallTexture: 'assets/sprites/Ambiente/pared-calabozo.png',
             doorTexture: 'assets/sprites/Ambiente/puerta-calabozo.png',
@@ -49,7 +79,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             dustParticle: 'assets/textures/vfx/Polvo.png',
             projectileSprite: 'assets/sprites/VFX/VFX_Projectile_BluePlasma_Sheet.png',
             chargingAura: 'assets/sprites/VFX/VFX_Cast_Aura_Cylinder_Loop.png',
-            chargingSprite: 'assets/sprites/Joziel/Movimiento/carga-de-energia-1.png',
             blueFire: 'assets/textures/vfx/fuego-antorcha.jpg',
             healthEssence: 'assets/sprites/Items/Drops/Health/health_essence.png',
             energyEssence: 'assets/sprites/Items/Drops/Energy/energy_essence.png',
@@ -81,8 +110,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             };
         }
 
-        const totalRunningFrames = 9;
-        const totalIdleFrames = 5;
         const totalIdleBackFrames = 6;
         const totalAttackFrames = 6;
         const totalAttackBackFrames = 6;
@@ -138,9 +165,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function getAudioBusForName(name) {
-            if (name === 'ambiente') return ambienceAudioBus;
+            if (name === 'ambiente' || name === 'door_i_wind' || name === 'door_i_rain' || name === 'door_i_bat' || name === 'door_i_monster_cue') return ambienceAudioBus;
             if (name.startsWith('enemy1_')) return enemyAudioBus;
-            if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('thunder_')) {
+            if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('door_i_moan_') || name === 'door_i_drip' || name.startsWith('door_i_lift_') || name.startsWith('thunder_')) {
                 return worldAudioBus;
             }
             return playerAudioBus;
@@ -280,6 +307,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         };
 
         const textureLoader = new THREE.TextureLoader();
+        const sparkMap = textureLoader.load(assetUrls.sparkParticle);
         const textureCache = new Map();
         const enemySoundLimiter = new Map();
         const enemyVoicePools = new Map();
@@ -463,6 +491,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         window.isCinematic = false;
 
         let currentLevelId = 'dungeon_1';
+        function modularLayout(id = currentLevelId) {
+            if (id === 'room_1') return DOOR_I;
+            const interior = DOOR_I_INTERIORS[id];
+            return id === 'door_i_shaft' && id === currentLevelId && doorIInterior?.dock === 'lower'
+                ? interior.lowerTerrain : interior?.terrain;
+        }
         let isPaused = false;
         let isTransitioning = false;
         let animationFrameId = null;
@@ -473,11 +507,27 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         let isLightningActive = false;
 
 
-        function getCameraActiveXRange(buffer = 12) {
-            const distance = Math.abs(camera.position.z);
+        function getCameraActiveXRange(buffer = 12, depth = 0) {
+            const distance = Math.abs(camera.position.z - depth);
             const visibleHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * distance / Math.max(camera.zoom || 1, 0.001);
             const visibleWidth = visibleHeight * camera.aspect;
             return (visibleWidth / 2) + buffer;
+        }
+
+        const doorIView = {
+            x: 0,
+            y: 0,
+            halfWidth: depth => getCameraActiveXRange(2.5, depth)
+        };
+
+        function updateDoorIView(dt) {
+            if (!modularTerrain) return;
+            doorIView.x = camera.position.x;
+            doorIView.y = camera.position.y;
+            const terrainRange = doorIView.halfWidth(GAMEPLAY_LANE_Z - 4);
+            modularTerrain.update(doorIView.x - terrainRange, doorIView.x + terrainRange);
+            doorIAtmosphere?.update(dt, doorIView);
+            doorIInterior?.update(dt, doorIView);
         }
 
         function isObjectNearActiveView(object, buffer = 12) {
@@ -647,7 +697,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         window.firstKillHappened = false; // TESTEO RÁPIDO: Flag para el primer loot garantizado
 
         let isGamepadModeActive = false;
-        let vibrationLevel = 1; // 0: Off, 1: Soft, 2: Strong
+        const gameSettings = readGameSettings();
+        let pausedGamepadFrame = 0;
+        let pauseOrigin = null;
         let isAttackButtonPressed = false;
         let isGameStarting = false;
         let attackPressStartTime = 0;
@@ -662,8 +714,49 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const pointer = new THREE.Vector2();
 
         function attemptInteraction() {
-            if (!isNearInteractable || !interactableObject) return;
+            if (!isNearInteractable || !interactableObject || isTransitioning || doorIInterior?.riding) return;
 
+            if (interactableObject.type === 'door-i-module') {
+                const { fixture } = interactableObject;
+                if (fixture.type === 'lift') {
+                    const started = doorIInterior.rideLift(player, () => {
+                        stopAudio('door_i_lift_chain');
+                        playAudio('door_i_lift_stop', false, 1, .68);
+                        const landing = modularLayout();
+                        player.minPlayerX = landing.minX;
+                        player.maxPlayerX = landing.maxX;
+                        player.isGrounded = true;
+                    });
+                    if (started) {
+                        doorIAction.hidden = true;
+                        interactPromptMesh.visible = false;
+                        resetJoystick();
+                        isAttackButtonPressed = false;
+                        playAudio('door_i_lift_chain', false, 1, .72);
+                    }
+                } else {
+                    playAudio('puerta');
+                    triggerTransition(fixture.to, fixture.spawn);
+                }
+                return;
+            }
+            if (interactableObject.type === 'door-i-fixture') {
+                const action = doorIAtmosphere?.actionAt(player.mesh.position);
+                if (action === 'lever') {
+                    if (!doorIFixtures.lever) player.startAction('lever', () => {
+                        doorIFixtures.lever = true;
+                        playAudio('puerta', false, 1.2, .45);
+                        showDialogue('leverUsed', 1950);
+                    });
+                } else if (action === 'wood' && doorIFixtures.lever) {
+                    doorIFixtures.doorOpen = true;
+                    playAudio('puerta');
+                    triggerTransition('door_i_shaft', -7.25);
+                } else if (action === 'wood' || action === 'iron') {
+                    showDialogue(action === 'wood' ? 'woodLocked' : 'metalLocked', 2400);
+                }
+                return;
+            }
             if (interactableObject.type === 'gate') {
                 const gate = interactableObject.object;
 
@@ -697,6 +790,41 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         // --- 3D INTERACTION PROMPT ---
         let interactPromptMesh;
+        const promptAnchor = new THREE.Vector3();
+        const promptScreen = new THREE.Vector3();
+
+        function updateInteractionFlame(dt, local) {
+            if (!interactPromptMesh) return;
+            const item = interactableObject;
+            const visible = Boolean(item && (item.type !== 'gate' || isGateUnlocked(item.object)));
+            interactPromptMesh.visible = visible;
+            doorIAction.hidden = !local;
+            if (!visible) return;
+            if (!local) {
+                const { x,y,z } = item.object.mesh.position;
+                promptAnchor.set(x,y+(item.type === 'gate' ? 6.5 : 5.5),z+2);
+            }
+            interactPromptMesh.position.copy(promptAnchor);
+            interactPromptMesh.scale.setScalar(local ? (local.locked ? .5 : .70) : 1);
+            interactPromptMesh.material.opacity = local?.locked ? .55 : 1;
+            const animation = interactPromptMesh.userData;
+            animation.frameTimer += dt;
+            if (animation.frameTimer > .05) {
+                animation.frameTimer -= .05;
+                animation.currentFrame = (animation.currentFrame + 1) % 16;
+                interactPromptMesh.material.map.offset.set(
+                    (animation.currentFrame % 8) / 8, animation.currentFrame < 8 ? .5 : 0
+                );
+            }
+            if (local) {
+                camera.updateMatrixWorld();
+                promptScreen.copy(promptAnchor).project(camera);
+                doorIAction.hidden = Math.abs(promptScreen.x) > 1 || Math.abs(promptScreen.y) > 1;
+                doorIAction.style.left = `${(promptScreen.x + 1) * 50}%`;
+                doorIAction.style.top = `${(1 - promptScreen.y) * 50}%`;
+                doorIAction.setAttribute('aria-label', translations[currentLanguage][local.label]);
+            }
+        }
 
         function createInteractionPrompt() {
             // Use blue fire texture
@@ -1474,7 +1602,21 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 animationFrameId = null;
                 animate();
             });
-            const deltaTime = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getDelta();
+            const deltaTime = Math.min(elapsed, 0.05);
+            if (doorIAtmosphere && !isPaused && !window.isCinematic && audioContext.state === 'running') {
+                if (!audioSources.door_i_wind) playAudio('door_i_wind', true, 1, .18);
+                if (!audioSources.door_i_rain) playAudio('door_i_rain', true, 1, .26);
+                if (gainNodes.ambiente?.gain.value > .36) setAudioVolume('ambiente', .35);
+                doorIMoanTimer -= Math.min(elapsed, .25);
+                const name = DOOR_I_MOANS[doorIMoanIndex];
+                if (doorIMoanTimer <= 0 && audioBuffers[name]) {
+                    const rate = .96 + Math.random() * .08;
+                    playAudio(name, false, rate, .91);
+                    doorIMoanIndex = (doorIMoanIndex + 1) % DOOR_I_MOANS.length;
+                    doorIMoanTimer = audioBuffers[name].duration / rate + 3.6 + Math.random() * 3.3;
+                }
+            }
 
             // Cinematic Mode: Skip updates, only render
             if (window.isCinematic) {
@@ -1487,6 +1629,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         allFlames.splice(i, 1);
                     }
                 }
+                updateDoorIView(deltaTime);
                 renderer.render(scene, camera);
                 return;
             }
@@ -1496,27 +1639,31 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 stormTimerStrike -= deltaTime;
                 stormTimerDistant -= deltaTime;
 
-                if (currentLevelId !== 'room_1' && stormTimerStrike <= 0) {
+                if (!modularLayout() && stormTimerStrike <= 0) {
                     triggerLightningStrike();
                     stormTimerStrike = Math.random() * 20 + 20; // Reset to 20-40s
                 }
 
-                if (currentLevelId !== 'room_1' && stormTimerDistant <= 0) {
+                if (!modularLayout() && stormTimerDistant <= 0) {
                     triggerDistantThunder();
                     stormTimerDistant = Math.random() * 7 + 8; // Reset to 8-15s
                 }
             }
 
-            if (isGamepadModeActive) {
+            if (isGamepadModeActive && !doorIInterior?.riding) {
                 handleGamepadInput();
             }
 
-            if (player && !isTransitioning) {
+            if (doorIInterior?.riding) {
+                cameraDirector.update(deltaTime, player);
+                player.playerLight.position.set(player.mesh.position.x, player.mesh.position.y + 1, GAMEPLAY_LANE_Z + 2);
+            }
+            if (player && !isTransitioning && !doorIInterior?.riding) {
                 const attackHeld = isAttackButtonPressed && (Date.now() - attackPressStartTime > 200);
                 player.update(deltaTime, { joyVector, attackHeld });
 
                 // --- LOGIC: Check Room Clear & Cinematic ---
-                if (currentLevelId !== 'dungeon_1' && currentLevelId !== 'boss_room') {
+                if (dungeonRoomIds.includes(currentLevelId)) {
                     const enemiesRemaining = allSimpleEnemies.length + allEnemiesX1.length;
                     if (enemiesRemaining === 0) {
                         if (!completedRooms[currentLevelId]) {
@@ -1526,7 +1673,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                              // Room I -> show/unlock Gate II, Room II -> Gate III, ... Room V -> Boss Gate VI.
                              // The current room exit becomes available automatically because completedRooms
                              // is already true before the cinematic begins.
-                             triggerNextGateUnlockCinematic(currentLevelId);
+                             if (currentLevelId !== 'room_1') triggerNextGateUnlockCinematic(currentLevelId);
                         }
                     }
                 }
@@ -1594,48 +1741,30 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     }
                 });
 
-                if (isNearInteractable) {
-                    // Update 3D Prompt Mesh
-                    if (interactPromptMesh) {
-                        let showPrompt = true;
-
-                        // AJUSTE: La Flama SOLO debe aparecer si la puerta está DESBLOQUEADA.
-                        if (interactableObject.type === 'gate') {
-                            const gate = interactableObject.object;
-                            if (!isGateUnlocked(gate)) showPrompt = false;
-                        }
-
-                        interactPromptMesh.visible = showPrompt;
-
-                        if (showPrompt) {
-                            const targetPos = interactableObject.object.mesh.position.clone();
-                            // Adjust offset based on type
-                            const yOffset = (interactableObject.type === 'gate' ? 6.5 : 5.5);
-                            interactPromptMesh.position.set(targetPos.x, targetPos.y + yOffset, targetPos.z + 2.0); // Z pushed forward
-
-                            // Animate Prompt Texture (Flame)
-                            if (interactPromptMesh.userData) {
-                                 interactPromptMesh.userData.frameTimer += deltaTime;
-                                 if (interactPromptMesh.userData.frameTimer > 0.05) {
-                                      interactPromptMesh.userData.frameTimer = 0;
-                                      interactPromptMesh.userData.currentFrame = (interactPromptMesh.userData.currentFrame + 1) % 16;
-                                      const col = interactPromptMesh.userData.currentFrame % 8;
-                                      const row = Math.floor(interactPromptMesh.userData.currentFrame / 8);
-                                      if (interactPromptMesh.material.map) {
-                                          interactPromptMesh.material.map.offset.x = col / 8;
-                                          interactPromptMesh.material.map.offset.y = (1 - row) * 0.5;
-                                      }
-                                 }
-                            }
-                        }
-                    }
-
-                    if (interactPressed) {
-                        attemptInteraction();
-                    }
-                } else {
-                    if (interactPromptMesh) interactPromptMesh.visible = false;
+                const fixture = doorIAtmosphere?.actionAt(player.mesh.position);
+                const moduleDoor = doorIInterior?.actionAt(player.mesh.position);
+                let localPrompt = null;
+                if (fixture) {
+                    const x = DOOR_I_FIXTURE_X[fixture];
+                    const locked = fixture === 'iron' || (fixture === 'wood' && !doorIFixtures.lever);
+                    const label = fixture === 'lever' ? 'leverAction'
+                        : locked ? 'inspectAction' : doorIFixtures.doorOpen ? 'shaftAction' : 'doorAction';
+                    promptAnchor.set(x,groundAt(x)+(fixture === 'lever' ? 1.8 : 2.82),GAMEPLAY_LANE_Z+.05);
+                    isNearInteractable = true;
+                    interactableObject = { type: 'door-i-fixture' };
+                    localPrompt = { label, locked };
                 }
+                if (moduleDoor) {
+                    const lift = moduleDoor.type === 'lift';
+                    const label = lift
+                        ? (moduleDoor.direction === 'up' ? 'ascendAction' : 'descendAction') : 'crossAction';
+                    promptAnchor.set(moduleDoor.x+(lift ? 1.43 : 0),moduleDoor.y+(lift ? 1.1 : 2.66),GAMEPLAY_LANE_Z+.07);
+                    isNearInteractable = true;
+                    interactableObject = { type: 'door-i-module', fixture: moduleDoor };
+                    localPrompt = { label };
+                }
+                updateInteractionFlame(deltaTime, localPrompt);
+                if (isNearInteractable && interactPressed) attemptInteraction();
 
                 const isMoving = Math.abs(joyVector.x) > 0.1;
                 if (isMoving && player.isGrounded) {
@@ -1675,6 +1804,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
+            updateDoorIView(deltaTime);
             renderer.render(scene, camera);
         }
 
@@ -1689,9 +1819,24 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const pauseLanguageSelect = document.getElementById('pause-language-select');
         const btnAttack = document.getElementById('btn-attack');
         const btnShoot = document.getElementById('btn-shoot');
+        const btnMelee = document.getElementById('btn-melee');
         const jozielHalo = document.getElementById('joziel-halo');
         const pauseMenu = document.getElementById('pause-menu');
         const resumeButton = document.getElementById('resume-button');
+        const doorIMap = createDoorIMap({
+            pause: pauseGame,
+            menu: () => isPaused ? resumeGame() : pauseGame(),
+            language: () => currentLanguage,
+            passageOpen: () => doorIFixtures.doorOpen,
+            visited: visitedDoorIModules,
+            location: () => {
+                if (doorIInterior) return currentLevelId;
+                if (currentLevelId !== 'room_1' || !player) return -1;
+                const x = player.mesh.position.x;
+                if (x >= DOOR_I_ROUTE.passageStart) return 3;
+                return x >= DOOR_I_ROUTE.terraceStart ? 2 : x >= DOOR_I_ROUTE.bridgeStart ? 1 : 0;
+            }
+        });
         const musicVolumeSlider = document.getElementById('music-volume');
         const sfxVolumeSlider = document.getElementById('sfx-volume');
         const musicToggleButton = document.getElementById('music-toggle');
@@ -1702,7 +1847,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const dialogueBox = document.getElementById('dialogue-box');
         const gamepadStatus = document.getElementById('gamepad-status');
         const gamepadToggleButton = document.getElementById('gamepad-toggle');
-        const vibrationToggleButton = document.getElementById('vibration-toggle');
+        const vibrationSelect = document.getElementById('vibration-toggle');
+        const vibrationTest = document.getElementById('vibration-test');
+        const vibrationStatus = document.getElementById('vibration-status');
+        const doorIAction = document.getElementById('door-i-action');
         const controlsContainer = document.getElementById('controls');
         const gameOverScreen = document.getElementById('game-over-screen');
         const continueButton = document.getElementById('continue-button');
@@ -1712,26 +1860,35 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const playerProfileImage = document.getElementById('player-profile-image');
         const energyBarContainer = document.getElementById('energy-bar');
 
-        let currentLanguage = 'es';
+        let currentLanguage = gameSettings.language;
         const translations = {
             es: {
                 start: "Empezar",
                 loading: "Cargando...",
                 play: "JUGAR",
-                languageLabel: "IDIOMA:",
-                settings: "Configuración",
-                musicVolume: "Música Ambiental:",
-                sfxVolume: "Pasos:",
+                languageLabel: "Idioma",
+                settings: "Opciones",
+                musicVolume: "Ambiente",
+                sfxVolume: "Efectos",
                 resume: "Reanudar",
                 gamepadConnected: "Control Conectado",
-                audioControls: "Controles de Audio",
-                shoot: "Disparar",
+                audioControls: "Audio",
+                shoot: "Disparar", melee: "Golpear",
                 attack: "Recargar",
-                activateGamepad: "Activar Control",
-                deactivateGamepad: "Activar Táctil",
-                vibrationOff: "Vibración: OFF",
-                vibrationSoft: "Vibration: SUAVE",
-                vibrationStrong: "Vibration: FUERTE",
+                controlsLabel: "Controles", controlLabel: "Entrada",
+                activateGamepad: "Táctil", deactivateGamepad: "Mando",
+                connectGamepad: "Conecta un mando y pulsa un botón.",
+                vibrationLabel: "Vibración", vibrationTest: "Probar vibración",
+                vibrationOff: "Apagada", vibrationSoft: "Suave", vibrationStrong: "Fuerte",
+                hapticReady: "Prueba la vibración en tu dispositivo.",
+                hapticUnavailable: "El navegador o el dispositivo no permite vibrar.",
+                hapticSent: "Pulso enviado.", hapticOff: "Vibración desactivada.",
+                mute: "Silenciar", unmute: "Activar sonido",
+                descendAction: "Bajar en ascensor", ascendAction: "Subir en ascensor", shaftAction: "Entrar al pozo", crossAction: "Cruzar puerta",
+                leverAction: "Bajar palanca", doorAction: "Abrir puerta", inspectAction: "Examinar puerta",
+                leverUsed: "El pestillo de madera queda libre.",
+                woodLocked: "Un pestillo bloquea la puerta. Busca la palanca.",
+                metalLocked: "Necesitas el impulso aéreo para abrir esta reja.",
                 "PUERTA BLOQUEADA": "PUERTA BLOQUEADA",
                 "PUERTA DESBLOQUEADA": "PUERTA DESBLOQUEADA",
                 mysteryDoor: "La puerta susurra: aún no es el momento de cruzar.",
@@ -1741,20 +1898,29 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 start: "Start",
                 loading: "Loading...",
                 play: "PLAY",
-                languageLabel: "LANGUAGE:",
-                settings: "Settings",
-                musicVolume: "Ambient Music:",
-                sfxVolume: "Footsteps:",
+                languageLabel: "Language",
+                settings: "Options",
+                musicVolume: "Ambience",
+                sfxVolume: "Effects",
                 resume: "Resume",
                 gamepadConnected: "Gamepad Connected",
-                audioControls: "Audio Controls",
-                shoot: "Shoot",
+                audioControls: "Audio",
+                shoot: "Shoot", melee: "Strike",
                 attack: "Reload",
-                activateGamepad: "Activate Gamepad",
-                deactivateGamepad: "Activate Touch",
-                vibrationOff: "Vibration: OFF",
-                vibrationSoft: "Vibration: SOFT",
-                vibrationStrong: "Vibration: STRONG",
+                controlsLabel: "Controls", controlLabel: "Input",
+                activateGamepad: "Touch", deactivateGamepad: "Gamepad",
+                connectGamepad: "Connect a controller and press a button.",
+                vibrationLabel: "Vibration", vibrationTest: "Test vibration",
+                vibrationOff: "Off", vibrationSoft: "Soft", vibrationStrong: "Strong",
+                hapticReady: "Test the vibration on your device.",
+                hapticUnavailable: "The browser or device does not allow vibration.",
+                hapticSent: "Pulse sent.", hapticOff: "Vibration is off.",
+                mute: "Mute", unmute: "Unmute",
+                descendAction: "Lower lift", ascendAction: "Raise lift", shaftAction: "Enter shaft", crossAction: "Go through door",
+                leverAction: "Pull lever", doorAction: "Open door", inspectAction: "Inspect door",
+                leverUsed: "The wooden door is unlatched.",
+                woodLocked: "The door is latched. Look for the lever.",
+                metalLocked: "You need the air dash to open this gate.",
                 "PUERTA BLOQUEADA": "DOOR LOCKED",
                 "PUERTA DESBLOQUEADA": "DOOR UNLOCKED",
                 mysteryDoor: "The door whispers: it is not yet time to cross.",
@@ -1775,8 +1941,22 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 ? lang.deactivateGamepad
                 : lang.activateGamepad;
 
-            const vibKeys = ['vibrationOff', 'vibrationSoft', 'vibrationStrong'];
-            vibrationToggleButton.textContent = lang[vibKeys[vibrationLevel]];
+            for (const button of vibrationSelect.children) {
+                button.setAttribute('aria-pressed', String(Number(button.dataset.value) === gameSettings.vibration));
+            }
+            vibrationTest.disabled = gameSettings.vibration === 0;
+            setVibrationStatus(gameSettings.vibration === 0 ? 'hapticOff'
+                : hapticsAvailable(isGamepadModeActive) ? 'hapticReady' : 'hapticUnavailable');
+            [[musicToggleButton, gameSettings.ambienceMuted], [sfxToggleButton, gameSettings.effectsMuted]]
+                .forEach(([button, muted]) => {
+                    button.textContent = muted ? lang.unmute : lang.mute;
+                    button.setAttribute('aria-pressed', String(muted));
+                });
+            document.documentElement.lang = currentLanguage;
+            if (languageSelect) languageSelect.value = currentLanguage;
+            for (const button of pauseLanguageSelect.children) {
+                button.setAttribute('aria-pressed', String(button.dataset.value === currentLanguage));
+            }
 
             if (transitionOverlay.classList.contains('visible')) {
                 loadingText.textContent = lang.loading;
@@ -1786,6 +1966,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function showDialogue(dialogueKey, duration) {
             if (dialogueBox.classList.contains('visible')) return;
             const message = translations[currentLanguage][dialogueKey] || translations[currentLanguage].mysteryDoor;
+            dialogueBox.classList.toggle('door-i-note', ['woodLocked','metalLocked','leverUsed'].includes(dialogueKey));
             dialogueBox.textContent = message;
             dialogueBox.classList.add('visible');
             setTimeout(() => {
@@ -1796,24 +1977,35 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function triggerTransition(destinationId, spawnX = null) {
             if (isTransitioning) return;
             isTransitioning = true;
-
+            doorIAction.hidden = true;
+            if (interactPromptMesh) interactPromptMesh.visible = false;
+            resetJoystick();
+            const localDoor = Boolean(modularLayout() && modularLayout(destinationId));
+            transitionOverlay.classList.toggle('door-i-crossing', localDoor);
             loadingText.textContent = translations[currentLanguage].loading;
             transitionOverlay.classList.add('visible');
 
             setTimeout(() => {
                 loadLevelById(destinationId, spawnX);
-
                 setTimeout(() => {
                     transitionOverlay.classList.remove('visible');
                     isTransitioning = false;
-                }, 1000); // Reduced transition time
-            }, 400);
+                }, localDoor ? 380 : 1000);
+            }, localDoor ? 210 : 400);
         }
 
         const preloadAudioList = [
             ['pasos', 'assets/audio/characters/joziel/pasos-joziel.mp3'],
             ['ambiente', 'assets/audio/ambience/dungeons/calabozo_de_piedra.mp3'],
             ['puerta', 'assets/audio/puerta-calabozo.mp3'],
+            ['door_i_monster_cue', 'assets/audio/ambience/door-i-monster-cue.mp3'],
+            ['door_i_rain', 'assets/audio/ambience/door-i-rain.mp3'],
+            ['door_i_drip', 'assets/audio/ambience/door-i-drip.mp3'],
+            ['door_i_lift_chain', 'assets/audio/sfx/lift-chain.mp3'],
+            ['door_i_lift_stop', 'assets/audio/sfx/lift-stop.mp3'],
+            ['door_i_bat', 'assets/audio/ambience/door-i-bat.mp3'],
+            ['door_i_wind', 'assets/audio/ambience/door-i-wind.mp3'],
+            ...DOOR_I_MOANS.map((name, index) => [name, 'assets/audio/ambience/door-i-moan-' + index + '.mp3']),
             ['fantasma_lamento', 'assets/audio/voz-fantasma.mp3'],
             ['jump', 'assets/audio/characters/joziel/jump.mp3'],
             ['fireball_cast', 'assets/audio/characters/joziel/fireball_cast.mp3'],
@@ -1839,7 +2031,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         async function preloadAssets() {
             mountRendererToCanvasRoot();
-            const textureUrls = Object.values(assetUrls);
+            const mainDungeonTextures = new Set(['floorTexture', 'wallTexture', 'torchTexture', 'dustParticle']);
+            const textureUrls = Object.entries(assetUrls)
+                .filter(([name]) => !terrainPreview || !mainDungeonTextures.has(name))
+                .map(([, url]) => url);
             const total = preloadAudioList.length + textureUrls.length;
             let loaded = 0;
 
@@ -1908,9 +2103,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (audioContext.state === 'suspended') {
                 audioContext.resume();
             }
-            if (navigator.vibrate) {
-                navigator.vibrate(20);
-            }
+            vibrateGamepad(25);
 
             if (playButton) {
                 playButton.textContent = translations[currentLanguage].loading;
@@ -1924,8 +2117,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 console.error("Error loading audio", error);
             }
             playAudio('ambiente', true);
-            setAudioVolume('ambiente', musicVolumeSlider ? musicVolumeSlider.value : 0.5);
-            setSfxMixVolume(sfxVolumeSlider ? sfxVolumeSlider.value : 0.5);
+            updateAudioSettings();
 
             mountRendererToCanvasRoot();
 
@@ -1950,7 +2142,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     createInteractionPrompt();
                     player = new Player();
                     window.player = player;
-                    if(terrainPreview) currentLevelId='room_1';
+                    doorIMap.enableOptions();
+                    if (terrainPreview) {
+                        currentLevelId = 'room_1';
+                        firstFlameTriggered = true;
+                        completedRooms.room_1 = true;
+                        window.firstKillHappened = true;
+                        doorIMap.acquire({ announce: false });
+                    }
                     loadLevelById(currentLevelId);
                     animate();
                     const status=document.getElementById('terrain-preview-status'); if(status)status.hidden=true;
@@ -1965,47 +2164,96 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function pauseGame() {
-            if (isPaused) return;
+            if (isPaused || !player || window.isCinematic || isTransitioning) return;
             isPaused = true;
+            pauseOrigin = document.activeElement;
+            doorIAction.hidden = true;
+            if (player) { resetJoystick(); isAttackButtonPressed = false; }
             stopAudio('ambiente');
+            stopAudio('door_i_wind');
+            if (doorIAtmosphere) stopDoorIStormAudio();
+            stopAudio('door_i_bat');
+            stopAudio('door_i_monster_cue');
+            DOOR_I_MOANS.forEach(stopAudio);
             stopAudio('pasos');
+            stopAudio('door_i_lift_chain');
+            stopAudio('door_i_lift_stop');
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
             pauseMenu.classList.add('active');
+            updateUIText();
+            resumeButton.focus();
+            if (isGamepadModeActive) pausedGamepadFrame = requestAnimationFrame(pollPausedGamepad);
+        }
+
+        function stopDoorIStormAudio() {
+            ['door_i_rain', 'door_i_drip', 'thunder_distant', 'thunder_strike'].forEach(stopAudio);
         }
 
         function resumeGame() {
-            if (!isPaused) return;
+            if (!isPaused || doorIMap.open || player?.health <= 0) return;
             isPaused = false;
             playAudio('ambiente', true);
+            if (doorIInterior?.riding) {
+                playAudio('door_i_lift_chain', false, 1, .72, doorIInterior.rideElapsed);
+            }
             pauseMenu.classList.remove('active');
+            cancelAnimationFrame(pausedGamepadFrame);
+            pausedGamepadFrame = 0;
+            pauseOrigin?.focus?.();
             animate();
         }
 
-        function handleLanguageChange(e) {
-            currentLanguage = e.target.value;
-            languageSelect.value = currentLanguage;
-            pauseLanguageSelect.value = currentLanguage;
+        function setLanguage(language) {
+            currentLanguage = language;
+            gameSettings.language = currentLanguage;
+            saveGameSettings(gameSettings);
             updateUIText();
+            doorIMap.refresh();
+        }
+
+        function setVibrationStatus(message) {
+            vibrationStatus.textContent = translations[currentLanguage][message];
         }
 
         function toggleGamepadMode() {
+            if (!isGamepadModeActive && !connectedGamepad()) {
+                setVibrationStatus('connectGamepad');
+                return;
+            }
             isGamepadModeActive = !isGamepadModeActive;
+            resetJoystick();
             controlsContainer.style.opacity = isGamepadModeActive ? '0' : '1';
             controlsContainer.style.pointerEvents = isGamepadModeActive ? 'none' : 'auto';
-            updateUIText();
-        }
-
-        function toggleVibration() {
-            vibrationLevel = (vibrationLevel + 1) % 3;
-            if (vibrationLevel > 0 && navigator.vibrate) {
-                navigator.vibrate(200);
+            if (isPaused && isGamepadModeActive && !pausedGamepadFrame) {
+                pausedGamepadFrame = requestAnimationFrame(pollPausedGamepad);
             }
             updateUIText();
         }
 
-        if (languageSelect) languageSelect.addEventListener('change', handleLanguageChange);
-        if (pauseLanguageSelect) pauseLanguageSelect.addEventListener('change', handleLanguageChange);
+        function pollPausedGamepad() {
+            pausedGamepadFrame = 0;
+            if (!isPaused || !isGamepadModeActive) return;
+            const pressed = !!connectedGamepad()?.buttons[9]?.pressed;
+            const resumePressed = pressed && !prevGamepadButtons[9];
+            prevGamepadButtons[9] = pressed;
+            if (resumePressed) resumeGame();
+            if (isPaused) pausedGamepadFrame = requestAnimationFrame(pollPausedGamepad);
+        }
+
+        function updateAudioSettings() {
+            ambienceAudioBus.gain.setTargetAtTime(gameSettings.ambienceMuted ? 0 : .72 * gameSettings.ambience,
+                audioContext.currentTime, .03);
+            setSfxMixVolume(gameSettings.effectsMuted ? 0 : gameSettings.effects);
+        }
+
+        languageSelect?.addEventListener('change', e => setLanguage(e.target.value));
+        pauseLanguageSelect.addEventListener('click', e => {
+            const value = e.target.closest('button')?.dataset.value;
+            if (value) setLanguage(value);
+        });
+        musicVolumeSlider.value = String(gameSettings.ambience);
+        sfxVolumeSlider.value = String(gameSettings.effects);
 
         if (playButton) {
             playButton.addEventListener('click', (e) => {
@@ -2026,35 +2274,41 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
         if (jozielHalo) jozielHalo.addEventListener('click', pauseGame);
         if (resumeButton) resumeButton.addEventListener('click', resumeGame);
+        doorIAction.addEventListener('click', () => {
+            if (!isPaused && !isTransitioning && !window.isCinematic && !doorIInterior?.riding) attemptInteraction();
+        });
         if (gamepadToggleButton) gamepadToggleButton.addEventListener('click', toggleGamepadMode);
-        if (vibrationToggleButton) vibrationToggleButton.addEventListener('click', toggleVibration);
-        if (musicVolumeSlider) musicVolumeSlider.addEventListener('input', (e) => setAudioVolume('ambiente', e.target.value));
-        if (sfxVolumeSlider) sfxVolumeSlider.addEventListener('input', (e) => setSfxMixVolume(e.target.value));
+        vibrationSelect.addEventListener('click', e => {
+            const value = e.target.closest('button')?.dataset.value;
+            if (value === undefined) return;
+            gameSettings.vibration = Number(value);
+            if (gameSettings.vibration === 0) stopHaptics();
+            saveGameSettings(gameSettings);
+            updateUIText();
+        });
+        vibrationTest.addEventListener('click', async () => {
+            const result = await pulseHaptics(gameSettings.vibration, isGamepadModeActive, 170);
+            const message = result === 'unavailable' ? 'hapticUnavailable' : result === 'off' ? 'hapticOff' : 'hapticSent';
+            setVibrationStatus(message);
+        });
+        [[musicVolumeSlider, 'ambience'], [sfxVolumeSlider, 'effects']].forEach(([slider, field]) => {
+            slider.addEventListener('input', () => {
+                gameSettings[field] = Number(slider.value);
+                updateAudioSettings();
+                saveGameSettings(gameSettings);
+            });
+        });
+        [[musicToggleButton, 'ambienceMuted'], [sfxToggleButton, 'effectsMuted']].forEach(([button, field]) => {
+            button.addEventListener('click', () => {
+                gameSettings[field] = !gameSettings[field];
+                updateAudioSettings();
+                saveGameSettings(gameSettings);
+                updateUIText();
+            });
+        });
 
         if (continueButton) continueButton.addEventListener('click', restartLevel);
-
-        if (quitButton) quitButton.addEventListener('click', () => {
-            location.reload();
-        });
-
-        if (musicToggleButton) musicToggleButton.addEventListener('click', () => {
-            if (audioSources['ambiente']) {
-                stopAudio('ambiente');
-                musicToggleButton.textContent = '▶';
-            } else {
-                playAudio('ambiente', true);
-                musicToggleButton.textContent = '❚❚';
-            }
-        });
-        if (sfxToggleButton) sfxToggleButton.addEventListener('click', () => {
-            if (audioSources['pasos']) {
-                stopAudio('pasos');
-                sfxToggleButton.textContent = '▶';
-            } else {
-                playAudio('pasos', true);
-                sfxToggleButton.textContent = '❚❚';
-            }
-        });
+        if (quitButton) quitButton.addEventListener('click', () => location.reload());
 
         // ... (Joystick logic - Kept as is)
         const joystickContainer = document.getElementById('joystick-container');
@@ -2184,7 +2438,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 btnAttack.classList.add('button-active-aura');
                 btnAttack.classList.add('pressed');
             }
-            triggerMobileVibration(200);
+            vibrateGamepad(75);
         }
         function handleAttackPressEnd() {
             if (isPaused) return;
@@ -2199,7 +2453,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             btnAttack.addEventListener('mousedown', () => {
                 if (!isGamepadModeActive) {
                     handleAttackPressStart();
-                    triggerMobileVibration(100);
+
                 }
             });
             btnAttack.addEventListener('mouseup', () => !isGamepadModeActive && handleAttackPressEnd());
@@ -2209,19 +2463,22 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if(!isGamepadModeActive) {
                     e.preventDefault();
                     handleAttackPressStart();
-                    triggerMobileVibration(100);
+
                 }
             }, { passive: false });
             btnAttack.addEventListener('touchend', () => !isGamepadModeActive && handleAttackPressEnd());
         }
 
+        btnMelee?.addEventListener('click', () => {
+            if (!isGamepadModeActive) player?.startAction('melee');
+        });
         if (btnShoot) {
             btnShoot.addEventListener('mousedown', () => {
                 if(!isPaused && !isGamepadModeActive) {
                     player.shoot(joyVector);
                     btnShoot.classList.add('button-active-aura');
                     btnShoot.classList.add('pressed');
-                    triggerMobileVibration(50);
+
                     setTimeout(() => {
                         if (btnShoot) {
                             btnShoot.classList.remove('button-active-aura');
@@ -2237,7 +2494,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     player.shoot(joyVector);
                     btnShoot.classList.add('button-active-aura');
                     btnShoot.classList.add('pressed');
-                    triggerMobileVibration(50);
+
                     setTimeout(() => {
                         if (btnShoot) {
                             btnShoot.classList.remove('button-active-aura');
@@ -2327,6 +2584,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         // --- NEW INPUT HANDLERS FOR INTERACTION ---
         window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && player?.health > 0 && !doorIMap.open && !isTransitioning && !window.isCinematic) {
+                e.preventDefault();
+                isPaused ? resumeGame() : pauseGame();
+                return;
+            }
+            if (!e.repeat && e.code === 'KeyF') player?.startAction('melee');
             if (!isPaused && (e.key.toLowerCase() === 'e' || e.key === 'Enter')) {
                 attemptInteraction();
             }
@@ -2373,31 +2636,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             gamepadStatus.style.display = 'block';
             updateUIText();
         });
-        window.addEventListener("gamepaddisconnected", (e) => {
+        window.addEventListener("gamepaddisconnected", () => {
+            if (connectedGamepad()) return;
             gamepadStatus.style.display = 'none';
+            if (isGamepadModeActive) toggleGamepadMode();
+            else updateUIText();
         });
 
-        // ... (Gamepad vibration - Kept as is)
-        function vibrateGamepad(duration = 50, strong = 0.8, weak = 0.8) {
-            if (vibrationLevel === 0) return;
-            const scale = vibrationLevel === 1 ? 0.5 : 1.0;
-            const s = strong * scale;
-            const w = weak * scale;
-            const gp = navigator.getGamepads()[0];
-            if (gp && gp.vibrationActuator) {
-                gp.vibrationActuator.playEffect("dual-rumble", {
-                    startDelay: 0,
-                    duration: duration,
-                    weakMagnitude: w,
-                    strongMagnitude: s,
-                });
-            }
-        }
-
-        function triggerMobileVibration(duration = 50) {
-            if (vibrationLevel > 0 && navigator.vibrate) {
-                navigator.vibrate(duration);
-            }
+        function vibrateGamepad(duration = 50, strong = .8, weak = .8) {
+            void pulseHaptics(gameSettings.vibration, isGamepadModeActive, duration, strong, weak);
         }
 
         function restartLevel() {
@@ -2416,13 +2663,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             isPaused = false;
             if (audioContext.state === 'suspended') audioContext.resume();
             playAudio('ambiente', true);
-            setAudioVolume('ambiente', musicVolumeSlider.value);
-            setSfxMixVolume(sfxVolumeSlider.value);
+            updateAudioSettings();
             loadLevelById(currentLevelId);
             animate();
         }
 
         function triggerDeathSequence() {
+            doorIAction.hidden = true;
             isPaused = true;
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
@@ -2497,32 +2744,34 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function handleGamepadInput() {
-            const gamepads = navigator.getGamepads();
-            if (!gamepads[0]) return;
-            const gp = gamepads[0];
+            const gp = connectedGamepad();
+            if (!gp) return;
             const deadzone = 0.2;
-            const axisX = gp.axes[0];
-            const axisY = gp.axes[1];
+            const axisX = gp.axes[0] || 0;
+            const axisY = gp.axes[1] || 0;
             joyVector.x = Math.abs(axisX) > deadzone ? axisX : 0;
             joyVector.y = Math.abs(axisY) > deadzone ? -axisY : 0;
-            const shootNow = gp.buttons[0].pressed;
+            const shootNow = !!gp.buttons[0]?.pressed;
             if (shootNow && !prevGamepadButtons[0]) {
                 player.shoot(joyVector);
             }
             prevGamepadButtons[0] = shootNow;
-            const attackNow = gp.buttons[2].pressed;
+            const attackNow = !!gp.buttons[2]?.pressed;
             if (attackNow && !prevGamepadButtons[2]) {
                 handleAttackPressStart();
             } else if (!attackNow && prevGamepadButtons[2]) {
                 handleAttackPressEnd();
             }
             prevGamepadButtons[2] = attackNow;
-            const interactNow = gp.buttons[3].pressed;
+            const meleeNow = !!gp.buttons[1]?.pressed;
+            if (meleeNow && !prevGamepadButtons[1]) player?.startAction('melee');
+            prevGamepadButtons[1] = meleeNow;
+            const interactNow = !!gp.buttons[3]?.pressed;
             if (interactNow && !prevGamepadButtons[3]) {
                 interactPressed = true;
             }
             prevGamepadButtons[3] = interactNow;
-            const pauseNow = gp.buttons[9].pressed;
+            const pauseNow = !!gp.buttons[9]?.pressed;
             if (pauseNow && !prevGamepadButtons[9]) {
                 isPaused ? resumeGame() : pauseGame();
             }
@@ -2562,19 +2811,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
              constructor() {
                 this.runningTexture = textureLoader.load(assetUrls.runningSprite);
                 this.runningBackTexture = textureLoader.load(assetUrls.runningBackSprite);
-                this.runningShadowTexture = textureLoader.load(assetUrls.runningShadowSprite);
                 this.idleTexture = textureLoader.load(assetUrls.idleSprite);
                 this.idleBackTexture = textureLoader.load(assetUrls.idleBackSprite);
-                this.idleShadowTexture = textureLoader.load(assetUrls.idleShadowSprite);
+                this.idleGestureTexture = textureLoader.load(assetUrls.idleGestureSprite);
+                this.idleGestureTexture.repeat.set(.25, .5);
                 this.attackTexture = textureLoader.load(assetUrls.attackSprite);
                 this.attackBackTexture = textureLoader.load(assetUrls.attackBackSprite);
                 this.jumpTexture = textureLoader.load(assetUrls.jumpSprite);
                 this.jumpBackTexture = textureLoader.load(assetUrls.jumpBackSprite);
-                this.chargingTexture = textureLoader.load(assetUrls.chargingSprite);
+                this.actionTextures = loadActionTextures(THREE, textureLoader);
 
                 // Configuración de Filtros (Pixel Art)
                 [this.runningTexture, this.runningBackTexture, this.idleTexture, this.idleBackTexture,
-                 this.attackTexture, this.jumpTexture, this.jumpBackTexture, this.chargingTexture].forEach(tex => {
+                 this.attackTexture, this.jumpTexture, this.jumpBackTexture, this.idleGestureTexture].forEach(tex => {
                     tex.magFilter = THREE.NearestFilter;
                     tex.minFilter = THREE.NearestFilter;
                 });
@@ -2585,14 +2834,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // 2. Run (Left): 8x2 Grid (1006x364)
                 this.runningBackTexture.repeat.set(0.125, 0.5);
 
-                // Shadows (Legacy _128 format usually) - assuming they match main sprite logic or handle separately
-                this.runningShadowTexture.repeat.set(0.125, 0.5);
-
-                // 3. Idle (Frontal): 6x2 Grid (11 frames: 6 top, 5 bottom)
-                this.idleTexture.repeat.set(1/6, 0.5);
-                this.idleBackTexture.repeat.set(1/6, 0.5); // Same asset
-
-                this.idleShadowTexture.repeat.set(1 / totalIdleFrames, 1); // Legacy shadow?
+                // Both idle sheets use horizontal strips with authored facing.
+                this.idleTexture.repeat.set(1/5, 1);
+                this.idleBackTexture.repeat.set(1/6, 1);
 
                 // 5. Jump (Right): 3x2 Grid (664x1014)
                 this.jumpTexture.repeat.set(1/3, 0.5);
@@ -2606,37 +2850,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.attackBackTexture.minFilter = THREE.NearestFilter;
                 this.attackBackTexture.repeat.set(1/6, 1);
 
-                // 9. Charging: 4x4 Grid
-                this.chargingTexture.repeat.set(0.25, 0.25);
-
-                // RUN FRAMEMAPS (GRID 8x2)
-                // Convention: Top Row (y=0.5) is frames 0-7, Bottom (y=0) is frame 8+
-                this.runningFrameMap = [];
-                for (let i = 0; i < 8; i++) {
-                    this.runningFrameMap.push({ x: i * 0.125, y: 0.5 });
-                }
-                this.runningFrameMap.push({ x: 0, y: 0 }); // Frame 8
-
-                this.runningBackFrameMap = [];
-                for (let i = 0; i < 8; i++) {
-                    this.runningBackFrameMap.push({ x: i * 0.125, y: 0.5 });
-                }
-                for (let i = 0; i < 3; i++) {
-                    this.runningBackFrameMap.push({ x: i * 0.125, y: 0 }); // Frames 8,9,10
-                }
-
-                this.jumpFrameMap = [];
-                for (let i = 0; i < 3; i++) this.jumpFrameMap.push({ x: i * (1/3), y: 0.5 });
-                for (let i = 0; i < 3; i++) this.jumpFrameMap.push({ x: i * (1/3), y: 0.0 });
-
-
                 const playerHeight = CHARACTER_SPRITE_HEIGHT;
                 const playerWidth = CHARACTER_SPRITE_WIDTH;
 
                 const playerGeometry = new THREE.PlaneGeometry(playerWidth, playerHeight);
                 // El borde inferior del plano es el pivote: escalar o cambiar de
                 // animación nunca puede desplazar los pies fuera del carril.
-                playerGeometry.translate(0, playerHeight / 2, 0);
+                playerGeometry.translate(0, playerHeight / 2 - GAMEPLAY_LANE_FOOT_Y / PLAYER_SCALE, 0);
 
                 const playerMaterial = new THREE.MeshBasicMaterial({
                     map: this.runningTexture,
@@ -2648,6 +2868,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.standardMaterial = playerMaterial;
 
                 this.mesh = new THREE.Mesh(playerGeometry, playerMaterial);
+                this.slideEffects = createSlideEffects(THREE, this.mesh);
+                this.action = null;
+                this.slideHeld = false;
+                this.airJumpAvailable = false;
+                this.crouchFrame = 0;
                 this.mesh.position.y = GAMEPLAY_LANE_FOOT_Y;
                 this.mesh.position.z = GAMEPLAY_LANE_Z; // Forward lane
                 this.mesh.scale.set(PLAYER_SCALE, PLAYER_SCALE, 1);
@@ -2656,25 +2881,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.renderOrder = 10;
                 scene.add(this.mesh);
 
-                const glowMaterial = new THREE.MeshBasicMaterial({
-                    map: null,
-                    color: 0x00FFFF,
-                    transparent: true,
-                    blending: THREE.AdditiveBlending,
-                    side: THREE.DoubleSide,
-                    depthWrite: false
-                });
-
-                this.glowMesh = new THREE.Mesh(playerGeometry, glowMaterial);
-                this.glowMesh.position.set(0, 0, 0.05);
-                this.glowMesh.frustumCulled = false;
-                this.mesh.add(this.glowMesh);
-
                 this.playerLight = new THREE.PointLight(0x00FFFF, 1.2, 12);
                 scene.add(this.playerLight);
 
                 this.floorLight = new THREE.PointLight(0x00FFFF, 2.0, 15);
-        this.floorLight.position.set(0, 0.1, 0); // Relative to feet (0)
+        this.floorLight.position.set(0, 0.1, 0);
                 this.mesh.add(this.floorLight);
 
                 // Additive Flash Overlay
@@ -2730,8 +2941,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             // Idle State Variables
             this.idleTimer = 0;
-            this.idleAnimTimer = 0;
-            this.isPlayingSpecialIdle = false;
+            this.gestureFrame = -1;
+            this.pendingShot = null;
 
             // Flash State (Impact)
             this.flashTimer = 0;
@@ -2756,7 +2967,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.jumpInputReceived = false;
                 this.shootCooldown = 0;
                 this.shootCooldownDuration = 0.5;
-                this.shootingTimer = 0;
+
 
                 this.maxHealth = 100;
                 this.health = this.maxHealth;
@@ -2793,7 +3004,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.soulChargesDisplay = document.getElementById('soul-charges-count');
 
                 // NEW: Idle Sequence Logic
-                this.idleSequence = [0, 1, 2, 1, 2, 1, 2, 3];
+                this.idleSequence = [1, 2, 3, 4, 3, 2];
                 this.currentSequenceIndex = 0;
             }
 
@@ -2846,7 +3057,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
             const mat = new THREE.PointsMaterial({
-                map: textureLoader.load(assetUrls.sparkParticle),
+                map: sparkMap,
                 color: 0x00FFFF,
                 size: 0.5,
                 transparent: true,
@@ -2978,6 +3189,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     audioSources['hurt'].stop(now + 1.0);
                 }
                 this.applyKnockback(enemy);
+                this.isJumping = !this.isGrounded;
+                this.airJumpAvailable = false;
+                this.pendingShot = null;
+                this.cancelAction();
+                if (this.health > 0) {
+                    const facesAttacker = (enemy.mesh.position.x < this.mesh.position.x) === this.isFacingLeft;
+                    this.setAction(facesAttacker ? 'hurt-back' : 'hurt-front');
+                }
                 this.energyBarFill.style.width = `${(this.health / this.maxHealth) * 100}%`;
                 this.checkHealthStatus();
                 if (this.health <= 0) {
@@ -2986,29 +3205,103 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
+            setAction(name, onContact) {
+                this.chargingState = 'none';
+                this.isAbsorbing = false;
+                stopAudio('charge');
+                this.currentState = name;
+                this.action = { name, time: 0, frame: -1, onContact };
+            }
+
+            startAction(name, onContact) {
+                if (isPaused || window.isCinematic || isTransitioning || doorIInterior?.riding
+                    || this.health <= 0 || this.action || !this.isGrounded || this.currentState === 'shooting') return false;
+                this.setAction(name, onContact);
+                return true;
+            }
+
+            cancelAction() {
+                this.action = null;
+                this.slideEffects.reset();
+                this.currentFrame = -1;
+                this.lastFrameTime = 0;
+                this.currentState = this.isGrounded ? 'idle' : 'jumping';
+            }
+
+            hitWithMelee() {
+                const position = this.mesh.position;
+                const direction = this.isFacingLeft ? -1 : 1;
+                const enemy = [...allSimpleEnemies, ...allEnemiesX1]
+                    .filter(candidate => {
+                        if (!candidate.isAlive || candidate.isDying) return false;
+                        const offset = candidate.mesh.position.clone().sub(position);
+                        return offset.x * direction >= 0 && Math.abs(offset.x) <= 2.25
+                            && Math.abs(offset.y) <= 1.45 && Math.abs(offset.z) <= 1.5;
+                    })
+                    .sort((a, b) => Math.abs(a.mesh.position.x - position.x) - Math.abs(b.mesh.position.x - position.x))[0];
+                if (enemy) {
+                    enemy.takeHit();
+                    vibrateGamepad(55, .35, .35);
+                }
+            }
+
+            showActionFrame(name, frame) {
+                const texture = actionTexture(this.actionTextures, name, this.isFacingLeft, frame);
+                this.standardMaterial.map = texture;
+                if (this.flashMesh.visible) this.flashMesh.material.map = texture;
+            }
+
+            updateAction(deltaTime) {
+                const action = this.action;
+                const { first = 0, cols, rows = 1, fps } = ACTION_CLIPS[action.name];
+                const end = cols * rows;
+                const frame = Math.min(end - 1, first + Math.floor(action.time * fps));
+                if (frame !== action.frame) {
+                    this.showActionFrame(action.name, frame);
+                    if (action.name === 'lever' && action.frame < 4 && frame >= 4) action.onContact?.();
+                    if (action.name === 'melee') {
+                        for (const hit of [2, 5, 6]) {
+                            if (action.frame < hit && frame >= hit) this.hitWithMelee();
+                        }
+                    }
+                    action.frame = frame;
+                }
+                action.time += deltaTime;
+                if (action.time >= (end - first) / fps && frame === end - 1) {
+                    this.action = null;
+                    this.currentFrame = -1;
+                    this.currentState = this.isGrounded ? 'idle' : 'jumping';
+                }
+            }
+
             shoot(aimVector) {
+                if (doorIInterior?.riding || isTransitioning || this.action || this.health <= 0) return;
                 const powerCost = this.maxPower * 0.05;
                 if (this.power < powerCost || this.shootCooldown > 0) return;
                 this.power -= powerCost;
                 this.powerBarFill.style.width = `${(this.power / this.maxPower) * 100}%`;
-                if (this.shootCooldown > 0) return;
                 vibrateGamepad(50, 0.5, 0.5);
-                playAudio('fireball_cast', false, 0.9 + Math.random() * 0.2, 0.5, 0.4);
                 playAudio('attack_voice', false, 0.9 + Math.random() * 0.2);
 
-        const spawnX = this.isFacingLeft ? -1.5 : 1.5;
-        const spawnY = 2.8; // Hand height from feet
-        const startPosition = this.mesh.position.clone().add(new THREE.Vector3(spawnX, spawnY, 0)); // Z=0
-
-                let direction = new THREE.Vector2(this.isFacingLeft ? -1 : 1, 0);
-                if (aimVector && Math.abs(aimVector.y) > 0.3) {
-                    direction.y = aimVector.y;
-                }
-                direction.normalize();
-                allProjectiles.push(new Projectile(scene, startPosition, direction));
+                const direction = new THREE.Vector2(this.isFacingLeft ? -1 : 1, 0);
+                if (aimVector && Math.abs(aimVector.y) > 0.3) direction.y = aimVector.y;
+                const release = this.isFacingLeft ? SHOT_RELEASE.left : SHOT_RELEASE.right;
+                this.pendingShot = { direction: direction.normalize(), release };
                 this.shootCooldown = this.shootCooldownDuration;
                 this.currentState = 'shooting';
-                this.currentFrame = -1; // Will start at 0 next update
+                this.currentFrame = release.frame - 2;
+                this.lastFrameTime = 0;
+            }
+
+            releaseShot() {
+                const { direction, release } = this.pendingShot;
+                const position = this.mesh.position.clone();
+                position.x += (release.x / 192 - .5) * CHARACTER_SPRITE_WIDTH * PLAYER_SCALE;
+                position.y += (1 - release.y / 192) * CHARACTER_SPRITE_HEIGHT * PLAYER_SCALE
+                    - GAMEPLAY_LANE_FOOT_Y;
+                allProjectiles.push(new Projectile(scene, position, direction));
+                this.pendingShot = null;
+                playAudio('fireball_cast', false, 0.9 + Math.random() * 0.2, 0.5, 0.4);
             }
 
             create3DProxy() {
@@ -3082,90 +3375,94 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (this.shootCooldown > 0) {
                     this.shootCooldown -= deltaTime;
                 }
-                // Shooting state is now controlled by animation completion, not timer
-                // if (this.shootingTimer > 0) { ... }
 
                 const joyX = controls.joyVector.x;
                 const joyY = controls.joyVector.y;
                 const isMoving = Math.abs(joyX) > 0.1;
                 const previousState = this.currentState;
 
-                if (isMoving) {
-                    this.velocity.x = moveSpeed * joyX;
+                const jumpHeld = joyY > .5;
+                const jumpPressed = jumpHeld && !this.jumpInputReceived;
+                const down = joyY < -.5;
+                const downPressed = down && !this.slideHeld;
+                this.jumpInputReceived = jumpHeld;
+                this.slideHeld = down;
+
+                if (downPressed && isMoving && previousState === 'running' && this.startAction('slide')) {
                     this.isFacingLeft = joyX < 0;
-                } else {
-                    this.velocity.x *= 0.9;
                 }
-
-                if (this.currentState !== 'shooting') {
-                    const isJumpingInput = joyY > 0.5;
-                    const isMovingInput = Math.abs(joyX) > 0.1;
-
-                // CHARGING LOGIC
-                    if (controls.attackHeld && !isMovingInput && !isJumpingInput) {
-                    this.currentState = 'charging';
-                    if (this.chargingState === 'none' || this.chargingState === 'end') {
-                        this.chargingState = 'start';
-                        this.currentFrame = -1;
-                            playAudio('charge', true, 0.9 + Math.random() * 0.2, 4.0);
-                        vibrateGamepad(100, 0.8, 0.8);
-                        }
-                    // Power Regen during Loop
-                    if (this.chargingState === 'loop') {
-                        if (this.power < this.maxPower) {
-                            this.power += 10 * deltaTime;
-                            if (this.power > this.maxPower) this.power = this.maxPower;
-                            this.powerBarFill.style.width = `${(this.power / this.maxPower) * 100}%`;
-                        }
-                        }
+                if (this.action) {
+                    if (this.action.name === 'slide') {
+                        const speed = moveSpeed * 1.36 * Math.max(0, 1 - this.action.time / .62);
+                        this.velocity.x = this.isFacingLeft ? -speed : speed;
+                    } else if (this.action.name.startsWith('hurt-')) {
+                        this.velocity.x *= .85;
                     } else {
-                    // Released button or moving
-                    if (this.chargingState === 'start' || this.chargingState === 'loop') {
-                        this.chargingState = 'end';
-                        this.currentFrame = 11; // Start of end sequence (next frame will be 12)
-                        stopAudio('charge');
-                    } else if (this.chargingState === 'end') {
-                        // Let it play out, but allow movement physics below
-                    } else {
-                        this.chargingState = 'none';
-                        stopAudio('charge');
-                        }
-
-                    if (this.chargingState === 'none') {
-                        // Normal Movement Logic
-                        if (isJumpingInput && this.isGrounded && !this.jumpInputReceived) {
-                            this.isJumping = true;
-                            this.isGrounded = false;
-                            this.velocity.y = this.jumpPower;
-                            this.currentState = 'jumping';
-                            this.currentFrame = -1;
-                            this.jumpInputReceived = true;
-                            playAudio('jump', false, 0.9 + Math.random() * 0.2, 0.5, 0.1);
-                            vibrateGamepad(100, 0.5, 0.5);
-                        } else if (!isJumpingInput) {
-                            this.jumpInputReceived = false;
-                            }
-                        if (isMoving && !this.isJumping) {
-                            this.currentState = 'running';
-                            if (Math.random() < 0.3) {
-                                allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x, currentLevelId==='room_1'?this.mesh.position.y-GAMEPLAY_LANE_FOOT_Y+0.2:0.2, this.mesh.position.z));
-                            }
-                        } else if (!this.isJumping && this.currentState !== 'landing') {
-                            this.currentState = 'idle';
-                        }
-                    } else {
-                        // In 'end' phase, we override state to 'charging' to play animation, but allow movement
-                        this.currentState = 'charging';
-                        // Allow movement inputs to affect velocity even if animation is finishing discharge
-                        if (isMoving) {
-                             this.velocity.x = moveSpeed * joyX;
-                             this.isFacingLeft = joyX < 0;
-                        }
-                        }
+                        this.velocity.x = 0;
                     }
                 } else {
-                    if (audioSources['charge']) stopAudio('charge');
+                    if (isMoving) {
+                        this.velocity.x = moveSpeed * joyX;
+                        if (this.currentState !== 'shooting') this.isFacingLeft = joyX < 0;
+                    } else {
+                        this.velocity.x *= .9;
+                    }
+
+                    if (jumpPressed && (this.isGrounded || this.airJumpAvailable)
+                        && this.currentState !== 'shooting') {
+                        this.airJumpAvailable = this.isGrounded;
+                        this.isJumping = true;
+                        this.isGrounded = false;
+                        this.velocity.y = this.jumpPower * (this.airJumpAvailable ? 1 : .78);
+                        this.chargingState = 'none';
+                        this.currentState = 'jumping';
+                        this.currentFrame = -1;
+                        stopAudio('charge');
+                        playAudio('jump', false, this.airJumpAvailable ? 1 : 1.14, .5, .1);
+                        vibrateGamepad(100, .5, .5);
+                    }
+
+                    if (this.currentState === 'shooting') {
+                        if (this.chargingState !== 'none') {
+                            this.chargingState = 'none';
+                            stopAudio('charge');
+                        }
+                    } else if (controls.attackHeld && this.isGrounded && !isMoving && !jumpHeld && !down) {
+                        this.currentState = 'charging';
+                        if (this.chargingState === 'none' || this.chargingState === 'end') {
+                            this.chargingState = 'start';
+                            this.currentFrame = -1;
+                            playAudio('charge', true, .9 + Math.random() * .2, 4);
+                            vibrateGamepad(100, .8, .8);
+                        } else if (this.chargingState === 'loop' && this.power < this.maxPower) {
+                            this.power = Math.min(this.maxPower, this.power + 10 * deltaTime);
+                            this.powerBarFill.style.width = `${this.power / this.maxPower * 100}%`;
+                        }
+                    } else {
+                        if (this.chargingState === 'start' || this.chargingState === 'loop') {
+                            this.chargingState = 'end';
+                            this.currentFrame = Math.max(4, this.currentFrame);
+                            stopAudio('charge');
+                        }
+                        if (this.chargingState === 'end' && !isMoving && this.isGrounded && !down) {
+                            this.currentState = 'charging';
+                        } else {
+                            this.chargingState = 'none';
+                            if (!this.isGrounded) this.currentState = 'jumping';
+                            else if (down && !isMoving) this.currentState = 'crouch';
+                            else if (isMoving) {
+                                this.currentState = 'running';
+                                if (Math.random() < .3) {
+                                    allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x,
+                                        modularLayout() ? this.mesh.position.y - GAMEPLAY_LANE_FOOT_Y + .2 : .2,
+                                        this.mesh.position.z));
+                                }
+                            } else if (this.currentState !== 'landing') this.currentState = 'idle';
+                        }
+                    }
                 }
+                if (this.action) this.isAbsorbing = false;
+                if (this.currentState === 'crouch') this.velocity.x = 0;
 
                 const oldX=this.mesh.position.x, oldY=this.mesh.position.y;
                 const wasGrounded=this.isGrounded;
@@ -3173,64 +3470,53 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.position.y += this.velocity.y;
                 this.mesh.position.x += this.velocity.x;
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
-                const modular=currentLevelId==='room_1';
-                if(modular) this.mesh.position.x=Math.max(this.minPlayerX,Math.min(this.maxPlayerX,this.mesh.position.x));
-                const support=modular ? resolveFeet({oldX,oldY,x:this.mesh.position.x,y:this.mesh.position.y,grounded:wasGrounded,velocityY:this.velocity.y}) : {y:GAMEPLAY_LANE_FOOT_Y,landed:this.mesh.position.y<=GAMEPLAY_LANE_FOOT_Y};
+                const modular=modularLayout();
+                if (currentLevelId === 'room_1') {
+                    const limit = DOOR_I_ROUTE.woodDoorX - .85;
+                    if (this.mesh.position.x > limit) this.velocity.x = Math.min(0, this.velocity.x);
+                    this.mesh.position.x = Math.max(this.minPlayerX, Math.min(limit, this.mesh.position.x));
+                }
+                const support=modular ? resolveFeet({oldX,oldY,x:this.mesh.position.x,y:this.mesh.position.y,grounded:wasGrounded,velocityY:this.velocity.y,radius:JOZIEL_WALL_RADIUS}, modular) : {y:GAMEPLAY_LANE_FOOT_Y,landed:this.mesh.position.y<=GAMEPLAY_LANE_FOOT_Y};
                 if (modular) {
                     this.mesh.position.x=support.x;
                     this.mesh.position.y=support.y;
-                    if(support.blocked)this.velocity.x=0;
+                    if (support.blocked) {
+                        this.velocity.x = 0;
+                        if (this.action?.name === 'slide') this.cancelAction();
+                    }
                 }
-                if(modular && !support.landed && wasGrounded){this.isGrounded=false;this.isJumping=true;this.velocity.y=0;this.currentState='jumping';this.currentFrame=-1;}
+                if (modular && !support.landed && wasGrounded) {
+                    this.isGrounded = false;
+                    this.isJumping = true;
+                    this.velocity.y = 0;
+                    if (this.action?.name === 'slide') this.cancelAction();
+                    if (this.currentState !== 'shooting' && !this.action) {
+                        this.currentState = 'jumping';
+                        this.currentFrame = -1;
+                    }
+                }
                 if (support.landed) {
                     this.mesh.position.y = support.y;
                     if (!this.isGrounded) {
                         this.isGrounded = true;
                         this.isJumping = false;
                         this.velocity.y = 0;
+                        this.airJumpAvailable = false;
                         const isMovingInput = Math.abs(controls.joyVector.x) > 0.1;
                         const isJumpingInput = controls.joyVector.y > 0.5;
-                        if (isMovingInput || isJumpingInput) {
-                             this.currentState = 'idle';
-                        } else {
-                             this.currentState = 'landing';
-                             this.currentFrame = -1;
+                        if (this.currentState !== 'shooting' && !this.action) {
+                            this.currentState = isMovingInput || isJumpingInput ? 'idle' : 'landing';
+                            this.currentFrame = -1;
                         }
                     }
                 }
                 this.mesh.position.x = Math.max(this.minPlayerX, Math.min(this.maxPlayerX, this.mesh.position.x));
 
-                const isMovementState = ['idle', 'running', 'jumping', 'landing', 'charging'].includes(this.currentState);
-                if (isMovementState) {
-                     this.mesh.rotation.y = 0;
-                } else {
-                     // Charging and Shooting flip with rotation
-                     // EXCEPTION: Left Shooting uses a pre-drawn left sprite, so DO NOT rotate (mirror) it.
-                     if (this.currentState === 'shooting' && this.isFacingLeft) {
-                         this.mesh.rotation.y = 0;
-                     } else {
-                         this.mesh.rotation.y = this.isFacingLeft ? Math.PI : 0;
-                     }
-                }
-
-                // FORCE NO MIRROR FOR NEW IDLE
-                if (this.currentState === 'idle') {
-                    this.mesh.rotation.y = 0;
-                    this.idleTimer += Math.min(deltaTime, 0.1); // Cap to prevent lag spikes triggering anim
-                    this.idleAnimTimer += deltaTime;
-                } else {
-                    this.idleAnimTimer = 0;
-                }
+                // Directional sprites are already authored for the corresponding side.
+                this.mesh.rotation.y = 0;
 
                 cameraDirector.update(deltaTime, this);
                 this.playerLight.position.set(this.mesh.position.x, this.mesh.position.y + 1, this.mesh.position.z + 2);
-
-            if (this.currentState !== previousState && this.currentState !== 'charging') this.currentFrame = -1;
-            if (this.currentState !== 'idle') {
-                this.idleTimer = 0;
-                this.idleAnimTimer = 0;
-                this.isPlayingSpecialIdle = false;
-            }
 
             // Update Suction Particles
             this.updateSuctionParticles(deltaTime);
@@ -3259,320 +3545,148 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
             // -------------------------
 
-                let currentAnimSpeed = animationSpeed;
-                if (this.currentState === 'idle') {
-                    // Frame 0: Pause for 3 seconds (breathing)
-                    // Others: 2 seconds
-                    if (this.currentFrame === 0) {
-                        currentAnimSpeed = 3000;
-                    } else {
-                        currentAnimSpeed = 2000;
+                const action = this.action;
+                if (action) {
+                    this.idleTimer = 0;
+                    this.gestureFrame = -1;
+                    this.updateAction(deltaTime);
+                }
+                const side = this.isFacingLeft ? 'left' : 'right';
+                const boot = action?.name === 'slide' && this.isGrounded ? SLIDE_BOOT[side][action.frame - 5] : null;
+                const groundY = -GAMEPLAY_LANE_FOOT_Y / PLAYER_SCALE;
+                this.slideEffects.update(deltaTime, boot && {
+                    x: (boot[0] / 192 - .5) * CHARACTER_SPRITE_WIDTH,
+                    y: groundY + (1 - boot[1] / 192) * CHARACTER_SPRITE_HEIGHT,
+                    direction: this.isFacingLeft ? -1 : 1,
+                    groundY,
+                });
+                if (action) return;
+                if (this.currentState === 'crouch' || this.crouchFrame > 0) {
+                    this.crouchFrame = this.currentState === 'crouch'
+                        ? Math.min(4, this.crouchFrame + deltaTime * 14)
+                        : Math.max(0, this.crouchFrame - deltaTime * 19);
+                    if (this.currentState === 'crouch' || this.currentState === 'idle') {
+                        this.idleTimer = 0;
+                        this.showActionFrame('crouch', Math.floor(this.crouchFrame));
+                        this.lastFrameTime = 0;
+                        return;
                     }
+                    this.crouchFrame = 0;
                 }
-                if ((this.currentState === 'jumping' || this.currentState === 'landing') && this.isFacingLeft) {
-                    currentAnimSpeed = 60;
+                if (this.currentState === 'idle' && this.isGrounded && !isMoving
+                    && joyY <= .5 && !controls.attackHeld && Math.abs(this.velocity.x) < .012) {
+                    this.idleTimer += deltaTime;
+                } else {
+                    this.idleTimer = 0;
                 }
+                const elapsedGesture = this.idleTimer - IDLE_GESTURE_DELAY;
+                const gestureFrame = Math.floor(elapsedGesture / IDLE_GESTURE_FRAME_SECONDS);
+                if (gestureFrame >= 0 && gestureFrame < IDLE_GESTURE_FRAMES) {
+                    if (this.gestureFrame !== gestureFrame) {
+                        const texture = this.idleGestureTexture;
+                        texture.offset.set((gestureFrame % 4) / 4, gestureFrame < 4 ? .5 : 0);
+                        this.standardMaterial.map = texture;
+                        if (this.flashMesh.visible) this.flashMesh.material.map = texture;
+                        this.gestureFrame = gestureFrame;
+                    }
+                    return;
+                }
+                if (this.gestureFrame >= 0) {
+                    this.gestureFrame = -1;
+                    this.lastFrameTime = 0;
+                }
+
+                const currentAnimSpeed = this.currentState === 'idle' ? 180
+                    : this.currentState === 'jumping' || this.currentState === 'landing' ? 70
+                    : this.currentState === 'shooting' ? 55 : animationSpeed;
 
                 const stateChanged = this.currentState !== previousState;
-                const directionChanged = (this.currentState === 'running' || this.currentState === 'jumping' || this.currentState === 'landing' || this.currentState === 'idle') && this.isFacingLeft !== wasFacingLeft;
-                if (stateChanged || directionChanged) {
-                     this.hasPlayedIdleIntro = false;
-                }
-
-                // Stable sprite envelope: every animation keeps exactly the same
-                // world-space dimensions. Running, jumping, landing and shooting
-                // may swap textures/UVs, but they never resize Joziel's mesh.
-                if (
-                    this.mesh.scale.x !== PLAYER_SCALE ||
-                    this.mesh.scale.y !== PLAYER_SCALE ||
-                    this.mesh.scale.z !== 1
-                ) {
-                    this.mesh.scale.set(PLAYER_SCALE, PLAYER_SCALE, 1);
-                }
-
-
-                if (stateChanged || directionChanged) {
+                const directionChanged = this.isFacingLeft !== wasFacingLeft;
+                if (stateChanged || (directionChanged && this.currentState !== 'charging')) {
                     this.currentFrame = -1;
                     this.lastFrameTime = 0;
-                    if (this.currentState === 'running' && this.isFacingLeft && wasFacingLeft) {
-                        this.currentFrame = 2;
-                    }
+                    this.currentSequenceIndex = -1;
                 }
 
-                if (Date.now() - this.lastFrameTime > currentAnimSpeed) {
-                    this.lastFrameTime = Date.now();
-                    let totalFrames, currentTexture, shadowTexture;
-                    let isGridSprite = false;
-                    let isJumpSprite = false;
-                    let isIdleSprite = false;
-                    let isManualUV = false;
+                const now = Date.now();
+                if (now - this.lastFrameTime < currentAnimSpeed && this.currentFrame >= 0) return;
+                this.lastFrameTime = now;
+                const left = this.isFacingLeft;
+                let texture;
+                let cols;
+                let rows = 1;
+                let finished = false;
 
-                    switch (this.currentState) {
-                        case 'shooting':
-                            if (this.isFacingLeft) {
-                                // Specific Left-Side Attack (Strip 6 frames)
-                                currentTexture = this.attackBackTexture;
-                                shadowTexture = null;
-                                isGridSprite = false;
-                                isManualUV = false; // It's a strip now!
-                                totalFrames = 6;
-                                currentAnimSpeed = 40;
-
-                                if (this.currentFrame < 5) {
-                                    this.currentFrame++;
-                                } else {
-                                    this.currentState = 'idle';
-                                }
-                            } else {
-                                // Right-Side Attack (Grid 4x2)
-                                currentTexture = this.attackTexture;
-                                shadowTexture = null;
-                                isGridSprite = false;
-                                isManualUV = true;
-                                currentAnimSpeed = 40;
-
-                                if (this.currentFrame < 7) {
-                                    this.currentFrame++;
-                                } else {
-                                    this.currentState = 'idle';
-                                }
-
-                                const sFrame = this.currentFrame;
-                                const sCol = sFrame % 4;
-                                const sRow = Math.floor(sFrame / 4);
-                                currentTexture.offset.x = sCol * 0.25;
-                                currentTexture.offset.y = (1 - sRow) * 0.5;
-                            }
-                            break;
-                    case 'charging':
-                        // Use Charging Animation
-                        currentTexture = this.chargingTexture;
-                        shadowTexture = null;
-                        isGridSprite = false;
-                        isManualUV = true;
-                        currentAnimSpeed = 80; // Standard speed
-
-                        // Advance Frame
-                        this.currentFrame++;
-
-                        // State Logic Frame-Based
-                        if (this.chargingState === 'start') {
-                            // Frames 0-3
-                            if (this.currentFrame > 3) {
-                                this.chargingState = 'loop';
-                                this.currentFrame = 4;
-                            }
-                        } else if (this.chargingState === 'loop') {
-                            // Frames 4-11
-                            if (this.currentFrame > 11) {
-                                this.currentFrame = 4;
-                            }
-                        } else if (this.chargingState === 'end') {
-                            // Frames 12-15
-                            if (this.currentFrame > 15) {
-                                this.chargingState = 'none';
-                                this.currentState = 'idle';
-                                this.idleTexture.repeat.set(1/6, 0.5);
-                                this.currentSequenceIndex = 0;
-                                this.currentFrame = this.idleSequence[0];
-                            }
-                        }
-
-                        // UV Mapping for 4x4 Grid
-                        const cFrame = this.currentFrame;
-                        const cCol = cFrame % 4;
-                        const cRow = Math.floor(cFrame / 4);
-
-                        // Row 0 is Top (v=0.75), Row 3 is Bottom (v=0.0)
-                        currentTexture.offset.x = cCol * 0.25;
-                        currentTexture.offset.y = (3 - cRow) * 0.25;
+                switch (this.currentState) {
+                    case 'running': {
+                        texture = left ? this.runningBackTexture : this.runningTexture;
+                        cols = 8;
+                        rows = 2;
+                        const first = left ? 4 : 2;
+                        const last = left ? 10 : 8;
+                        this.currentFrame = this.currentFrame < first || this.currentFrame >= last
+                            ? first : this.currentFrame + 1;
                         break;
-
-                        case 'running':
-                            if (this.isFacingLeft) {
-                                totalFrames = 11;
-                                currentTexture = this.runningBackTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                this.currentFrame++;
-                                if (this.currentFrame >= totalFrames) {
-                                    this.currentFrame = 5;
-                                }
-                                isGridSprite = true;
-                            } else {
-                                [totalFrames, currentTexture, shadowTexture] = [totalRunningFrames, this.runningTexture, this.runningShadowTexture];
-                                this.currentFrame++;
-                                if (this.currentFrame >= totalFrames) {
-                                    this.currentFrame = 2;
-                                }
-                                isGridSprite = true;
-                            }
-                            break;
-                        case 'jumping':
-                             if (this.isFacingLeft) {
-                                // Left Jump: Strip 8 frames
-                                currentTexture = this.jumpBackTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                if (this.velocity.y > 0) {
-                                    if (this.currentFrame === -1) this.currentFrame = 7;
-                                    else this.currentFrame--;
-                                    if (this.currentFrame === 5) this.currentFrame = 4;
-                                    if (this.currentFrame < 4) this.currentFrame = 4;
-                                } else {
-                                    this.currentFrame = 5;
-                                }
-                             } else {
-                                // Right Jump: Grid 3x2
-                                currentTexture = this.jumpTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                isJumpSprite = true;
-                                if (this.currentFrame === -1) {
-                                    this.currentFrame = 0;
-                                } else if (this.currentFrame === 0) {
-                                     this.currentFrame = 2;
-                                } else if (this.velocity.y > 0) {
-                                     this.currentFrame = 2;
-                                } else {
-                                     this.currentFrame = 1;
-                                }
-                             }
-                             break;
-                        case 'landing':
-                            if (this.isFacingLeft) {
-                                currentTexture = this.jumpBackTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                if (this.currentFrame === -1 || this.currentFrame > 1) this.currentFrame = 1;
-                                else this.currentFrame--;
-                                if (this.currentFrame < 0) {
-                                    this.currentState = 'idle';
-                                    this.currentFrame = 0;
-                                }
-                            } else {
-                                currentTexture = this.jumpTexture;
-                                shadowTexture = this.runningShadowTexture;
-                                isJumpSprite = true;
-                                if (this.currentFrame === -1 || this.currentFrame < 3) this.currentFrame = 3;
-                                else this.currentFrame++;
-                                if (this.currentFrame > 5) {
-                                    this.currentState = 'idle';
-                                    this.currentFrame = 0;
-                                }
-                            }
-                            break;
-                        case 'idle':
-                            // Unified Frontal Idle System (6 cols x 2 rows = 11 frames)
-                            // Row 0: 6 frames, Row 1: 5 frames
-                            [totalFrames, currentTexture, shadowTexture] = [11, this.idleTexture, null];
-
-                            this.idleTexture.repeat.set(1/6, 0.5);
-                            this.idleTexture.magFilter = THREE.NearestFilter;
-                            this.idleTexture.minFilter = THREE.NearestFilter;
-
-                            isIdleSprite = true;
-
-                            // Sequence: 0 -> 1 -> 2 -> 1 -> 2 -> 1 -> 2 -> 3 -> 0...
-                            if (typeof this.currentSequenceIndex !== 'number' || isNaN(this.currentSequenceIndex)) {
-                                this.currentSequenceIndex = 0;
-                            } else {
-                                this.currentSequenceIndex = (this.currentSequenceIndex + 1) % this.idleSequence.length;
-                            }
-                            this.currentFrame = this.idleSequence[this.currentSequenceIndex];
-                            break;
-                        default:
-                            [totalFrames, currentTexture, shadowTexture] = [totalIdleFrames, this.idleTexture, this.idleShadowTexture];
-                            this.currentFrame = 0;
-                            isIdleSprite = true;
-                            break;
                     }
-
-                    if (this.mesh.material !== this.standardMaterial) {
-                        this.mesh.material = this.standardMaterial;
-                    }
-
-                    if (currentTexture) {
-                        if (this.mesh.material === this.standardMaterial) {
-                            this.mesh.material.map = currentTexture;
-                        }
-
-                        // Sync Flash Mesh
-                        if (this.flashMesh.visible) {
-                            this.flashMesh.material.map = currentTexture;
-                            this.flashMesh.material.map.repeat.copy(currentTexture.repeat);
-                            this.flashMesh.material.map.offset.copy(currentTexture.offset);
-                            this.flashMesh.scale.x = 1; // Always 1 as parent handles facing
-                        }
-
-                        if (isGridSprite) {
-                            let frameMap = this.runningFrameMap;
-                            if (this.isFacingLeft && this.currentState === 'running') {
-                                frameMap = this.runningBackFrameMap;
-                            }
-                            const frameData = frameMap[this.currentFrame];
-                            if (frameData) {
-                                currentTexture.offset.set(frameData.x, frameData.y);
-                            }
-                        } else if (isJumpSprite) {
-                             const frameData = this.jumpFrameMap[this.currentFrame];
-                             if (frameData) {
-                                 currentTexture.offset.set(frameData.x, frameData.y);
-                             }
-                        } else if (isIdleSprite) {
-                            // NEW: Idle 6x2 Grid (Frames 0-10)
-                            const cols = 6;
-                            const rows = 2;
-
-                            // Adjust for 11 frames total distributed across 2 rows
-                            // Frames 0-5 -> Row 0
-                            // Frames 6-10 -> Row 1
-                            const col = this.currentFrame % cols;
-                            const row = Math.floor(this.currentFrame / cols);
-
-                            currentTexture.offset.x = col / cols;
-                            currentTexture.offset.y = (rows - 1 - row) / rows;
-
-                        } else if (!isManualUV) {
-                            // Strip Logic
-                            let framesInStrip = totalFrames;
-                            if (currentTexture === this.jumpBackTexture) framesInStrip = 8;
-                            if (currentTexture === this.attackBackTexture) framesInStrip = 6;
-                            // idleBackTexture removed from strip logic as it uses grid now
-
-                            const safeFrame = Math.max(0, this.currentFrame);
-                            const uOffset = safeFrame / framesInStrip;
-                            currentTexture.offset.x = uOffset;
-                            currentTexture.offset.y = 0;
-                        }
-                    }
-
-                    if (shadowTexture) {
-                        this.glowMesh.visible = true;
-                        if (this.glowMesh.material.map !== shadowTexture) {
-                            this.glowMesh.material.map = shadowTexture;
-                        }
-                        if (this.isFacingLeft && (this.currentState === 'running' || this.currentState === 'idle')) {
-                            this.glowMesh.scale.x = -1;
-                            if (this.currentState === 'idle') {
-                                this.glowMesh.visible = false;
-                            }
-                            if (this.currentFrame >= 5) {
-                                const shadowFrameIndex = 5 + ((this.currentFrame - 5) % 4);
-                                const shadowFrameData = this.runningFrameMap[shadowFrameIndex];
-                                if (shadowFrameData) {
-                                    this.glowMesh.material.map.offset.set(shadowFrameData.x, shadowFrameData.y);
-                                }
-                                this.glowMesh.material.map.repeat.set(0.125, 0.5);
-                            } else {
-                                this.glowMesh.visible = false;
-                            }
+                    case 'jumping':
+                    case 'landing': {
+                        texture = left ? this.jumpBackTexture : this.jumpTexture;
+                        cols = left ? 8 : 3;
+                        rows = left ? 1 : 2;
+                        if (this.currentState === 'jumping') {
+                            const rising = this.velocity.y > 0;
+                            const takeoff = this.currentFrame < 0 && rising;
+                            this.currentFrame = left
+                                ? (takeoff ? 6 : rising ? 3 : 5)
+                                : (takeoff ? 0 : rising ? 2 : 1);
                         } else {
-                            this.glowMesh.scale.x = 1;
-                            if (currentTexture) {
-                                this.glowMesh.material.map.repeat.copy(currentTexture.repeat);
-                                this.glowMesh.material.map.offset.copy(currentTexture.offset);
-                            }
+                            const frames = left ? [1, 0, 5] : [4, 3, 5];
+                            this.currentFrame = frames[frames.indexOf(this.currentFrame) + 1];
+                            finished = this.currentFrame === frames[frames.length - 1];
                         }
-                    } else {
-                        this.glowMesh.visible = false;
+                        break;
                     }
+                    case 'shooting':
+                        texture = left ? this.attackBackTexture : this.attackTexture;
+                        cols = left ? 6 : 4;
+                        rows = left ? 1 : 2;
+                        this.currentFrame++;
+                        if (this.pendingShot && this.currentFrame === this.pendingShot.release.frame) this.releaseShot();
+                        finished = this.currentFrame === cols * rows - 1;
+                        break;
+                    case 'charging':
+                        cols = ACTION_CLIPS.charge.cols;
+                        if (this.chargingState === 'loop') {
+                            this.currentFrame = this.currentFrame === 5 ? 6 : 5;
+                        } else if (this.chargingState === 'end') {
+                            if (this.currentFrame === 7) {
+                                this.chargingState = 'none';
+                                finished = true;
+                            }
+                            this.currentFrame = 7;
+                        } else {
+                            this.currentFrame++;
+                            if (this.currentFrame >= 5) this.chargingState = 'loop';
+                        }
+                        texture = actionTexture(this.actionTextures, 'charge', left, this.currentFrame);
+                        break;
+                    default:
+                        texture = left ? this.idleBackTexture : this.idleTexture;
+                        cols = left ? 6 : 5;
+                        this.currentSequenceIndex = (this.currentSequenceIndex + 1) % this.idleSequence.length;
+                        this.currentFrame = left ? 2 : this.idleSequence[this.currentSequenceIndex];
+                        break;
+                }
+
+                texture.offset.set((this.currentFrame % cols) / cols,
+                    (rows - 1 - Math.floor(this.currentFrame / cols)) / rows);
+                this.mesh.material = this.standardMaterial;
+                this.standardMaterial.map = texture;
+                if (this.flashMesh.visible) this.flashMesh.material.map = texture;
+                if (finished) {
+                    this.currentState = this.isGrounded ? 'idle' : 'jumping';
+                    this.currentSequenceIndex = -1;
+                    this.currentFrame = -1;
                 }
             }
         }
@@ -3699,6 +3813,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Dummy Mesh to satisfy main loop 'scene.remove(projectile.mesh)'
                 this.mesh = new THREE.Object3D();
                 this.scene.add(this.mesh);
+            }
+
+            cleanup() {
+                this.container.remove();
+                this.scene.remove(this.mesh);
             }
 
             updateSpriteFrame() {
@@ -3830,7 +3949,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         const floorGeometry = new THREE.PlaneGeometry(playableAreaWidth, roomDepth);
         const floorMaterial = new THREE.MeshStandardMaterial({
-            map: textureLoader.load(assetUrls.floorTexture),
             roughness: 0.55,
             metalness: 0.08,
             emissive: 0x071422,
@@ -3839,7 +3957,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             side: THREE.DoubleSide
         });
         const wallMaterial = new THREE.MeshStandardMaterial({
-            map: textureLoader.load(assetUrls.wallTexture),
             roughness: 0.9,
             color: 0x888888,
             side: THREE.DoubleSide
@@ -3917,17 +4034,23 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 scene.add(this.mesh);
             }
             update(dt) {
-                // Optimization: Sleep if off-screen
-                if (Math.abs(this.mesh.position.x - camera.position.x) > 35) return true;
-
                 this.life -= dt;
-                this.mesh.material.opacity = this.life * 0.5;
-                this.mesh.scale.multiplyScalar(1.02);
-                if(this.life <= 0) {
-                    this.scene.remove(this.mesh);
+                if (this.life <= 0) {
+                    this.dispose();
                     return false;
                 }
+                this.mesh.visible = isObjectNearActiveView(this, 1);
+                if (this.mesh.visible) {
+                    this.mesh.material.opacity = this.life * .5;
+                    this.mesh.scale.multiplyScalar(1.02);
+                }
                 return true;
+            }
+
+            dispose() {
+                this.scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
             }
         }
 
@@ -4156,7 +4279,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     scene.remove(obj);
                 }
             }
+            for (const flame of allFlames) {
+                if (flame instanceof ImpactParticleSystem) flame.dispose();
+            }
             allFlames.length = 0;
+            allFootstepParticles.forEach(particle => particle.dispose());
             allFootstepParticles.length = 0;
             // Removed allSpecters.length = 0
             allSimpleEnemies.forEach(enemy => {
@@ -4175,6 +4302,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                  scene.remove(ghost.mesh);
             });
             allDecorGhosts.length = 0;
+            for (const gate of allGates) {
+                gate.mesh.traverse(part => {
+                    part.geometry?.dispose();
+                    if (part.material && part.material !== doorShadowMaterial) part.material.dispose();
+                });
+                gate.numeralMesh?.material.map?.dispose();
+            }
             allGates.length = 0;
             allStatues.length = 0;
             allOrbs.length = 0;
@@ -4183,16 +4317,59 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (interactPromptMesh) interactPromptMesh.visible = false;
         }
 
-        function loadLevel(levelData) {
+        function loadLevel(levelData, liftDock) {
+            const interior = DOOR_I_INTERIORS[levelData.id];
+            if (interior) {
+                ambientLight.intensity = .81;
+                directionalLight.intensity = .56;
+                doorIInterior = buildDoorIInterior(THREE, scene, {
+                    id: levelData.id, layout: interior, laneZ: GAMEPLAY_LANE_Z,
+                    loader: textureLoader, fireUrl: assetUrls.blueFire, initialDock: liftDock
+                });
+                const decks = [interior.terrain, interior.lowerTerrain].filter(Boolean).map(layout =>
+                    buildTerrain(THREE, scene, {
+                        ...doorIInterior.maps, laneZ: GAMEPLAY_LANE_Z, layout, sheen: false
+                    })
+                );
+                modularTerrain = {
+                    update(left, right) { decks.forEach(deck => deck.update(left, right)); },
+                    dispose() { decks.forEach(deck => deck.dispose()); }
+                };
+                visitedDoorIModules.add(levelData.id);
+                dustSystem = null;
+                return;
+            }
             if (levelData.id === 'room_1') {
-                if(terrainPreview) {ambientLight.intensity=.95; directionalLight.intensity=.85;}
-                if (!modularMaps) {
-                    const copyMap = map => { const t=map.clone(); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.needsUpdate=true; return t; };
-                    modularMaps = {topMap:copyMap(floorMaterial.map),sideMap:copyMap(wallMaterial.map)};
-                }
-                modularTerrain=buildTerrain(THREE,scene,{...modularMaps,laneZ:GAMEPLAY_LANE_Z});
+                doorIMoanTimer = 1.45;
+                ambientLight.intensity = terrainPreview ? .91 : .59;
+                directionalLight.intensity = terrainPreview ? .85 : .53;
+                doorIAtmosphere = buildDoorIAtmosphere(THREE, scene, {
+                    laneZ: GAMEPLAY_LANE_Z, fireUrl: assetUrls.blueFire, loader: textureLoader, fixtures: doorIFixtures,
+                    compactEffects: window.matchMedia('(pointer: coarse)').matches
+                        || detectedCpuCores <= 4 || detectedDeviceMemory <= 4,
+                    onDrip: distance => {
+                        if (!isPaused && !window.isCinematic && audioContext.state === 'running') {
+                            playAudio('door_i_drip', false, .91 + Math.random() * .18, .16 + .2 * (1 - distance / 11));
+                        }
+                    },
+                    onThunder: strong => {
+                        if (!isPaused && !window.isCinematic && audioContext.state === 'running') {
+                            playAudio(strong ? 'thunder_strike' : 'thunder_distant', false, 1, strong ? .62 : .46);
+                        }
+                    },
+                    onBatPass: () => {
+                        if (!isPaused && audioContext.state === 'running') {
+                            playAudio('door_i_bat', false, .89 + Math.random() * .19, .26);
+                        }
+                    }
+                });
+                modularTerrain = buildTerrain(THREE, scene, {
+                    ...doorIAtmosphere.maps, laneZ: GAMEPLAY_LANE_Z
+                });
                 dustSystem=null;
             } else {
+            floorMaterial.map ??= textureLoader.load(assetUrls.floorTexture);
+            wallMaterial.map ??= textureLoader.load(assetUrls.wallTexture);
             const floor = new THREE.Mesh(floorGeometry, floorMaterial);
             floor.rotation.x = -Math.PI / 2;
             floor.position.z = camera.position.z - (roomDepth / 2);
@@ -4229,7 +4406,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 gateGroup.position.x = gateData.x;
                 const gateY = levelData.id === 'room_1' ? groundAt(gateData.x)-GAMEPLAY_LANE_FOOT_Y : 0;
                 gateGroup.position.y = gateY;
-                gateGroup.position.z = camera.position.z - roomDepth;
+                gateGroup.position.z = levelData.id === 'room_1' ? GAMEPLAY_LANE_Z + DOOR_I_GATE_DEPTH : camera.position.z - roomDepth;
                 scene.add(gateGroup);
 
                 // One source of truth for visuals + interaction.
@@ -4258,12 +4435,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // gateMesh is at 0, 4, 0.3 relative to Group.
                 // We want numeral above gate.
                 // Let's add it to the GROUP so it moves with it.
-                numeralMesh.position.set(0, 9.0, 0.3); // High above the door (y=4 + 5?)
+                numeralMesh.position.set(0, 9.0, levelData.id === 'room_1' ? .98 : .3);
                 gateGroup.add(numeralMesh);
 
                 allGates.push({ mesh: gateGroup, id: gateData.id, destination: gateData.destination, numeral: gateData.numeral, numeralMesh: numeralMesh, numeralLit: isLit });
-                createTorch(gateData.x - 6, 3.2 + gateY, camera.position.z - roomDepth + 0.5, isLit);
-                createTorch(gateData.x + 6, 3.2 + gateY, camera.position.z - roomDepth + 0.5, isLit);
+                if (levelData.id !== 'room_1') {
+                    createTorch(gateData.x - 6, 3.2 + gateY, camera.position.z - roomDepth + 0.5, isLit);
+                    createTorch(gateData.x + 6, 3.2 + gateY, camera.position.z - roomDepth + 0.5, isLit);
+                }
             });
 
             // Removed specters loading loop
@@ -4294,14 +4473,37 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function loadLevelById(levelId, spawnX = null) {
             const levelData = MAPS[levelId];
             if (!levelData) return;
-            const touchingModular = currentLevelId === 'room_1' || levelId === 'room_1';
-            if (modularTerrain) { modularTerrain.dispose(); modularTerrain=null; }
+            const returningToLowerDock = levelId === 'door_i_shaft'
+                && (currentLevelId === 'door_i_vestibule'
+                    || (currentLevelId === levelId && doorIInterior?.dock === 'lower'));
+            const liftDock = returningToLowerDock ? 'lower' : 'upper';
+            const layout = returningToLowerDock ? DOOR_I_INTERIORS.door_i_shaft.lowerTerrain : modularLayout(levelId);
+            const touchingModular = Boolean(modularLayout() || layout);
+            if (modularTerrain) {
+                modularTerrain.dispose();
+                modularTerrain = null;
+                doorIAtmosphere?.dispose();
+                doorIAtmosphere = null;
+                doorIInterior?.dispose();
+                doorIInterior = null;
+                stopDoorIStormAudio();
+                stopAudio('door_i_wind');
+                stopAudio('door_i_bat');
+                stopAudio('door_i_lift_chain');
+                stopAudio('door_i_lift_stop');
+                DOOR_I_MOANS.forEach(stopAudio);
+                setAudioVolume('ambiente', .8);
+                directionalLight.intensity = .5;
+            }
             if (touchingModular) {
                 allPowerUps.forEach(item=>scene.remove(item.mesh)); allPowerUps.length=0;
-                allProjectiles.forEach(item=>scene.remove(item.mesh)); allProjectiles.length=0;
+                allProjectiles.forEach(item => item.cleanup());
+                allProjectiles.length = 0;
             }
+            roomEncounterCuePlayed = false;
+            stopAudio('door_i_monster_cue');
             currentLevelId = levelId;
-            scene.background = levelId === 'room_1' ? new THREE.Color(0x000000) : null;
+            scene.background = layout ? new THREE.Color(0x000000) : null;
             clearSceneForLevelLoad();
 
             // --- NIGHTMARE LOGIC START ---
@@ -4330,7 +4532,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
             // --- NIGHTMARE LOGIC END ---
 
-            loadLevel(levelData); // This calls createTorch.
+            loadLevel(levelData, liftDock);
 
             if (isNightmareRoom) {
                 // Remove the default lit torches at the exit (x=0) if not cleared.
@@ -4405,18 +4607,29 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
 
             if (player) {
-                const modular = levelId === 'room_1';
-                player.minPlayerX=modular?DOOR_I.minX:-playableAreaWidth/2+1.5;
-                player.maxPlayerX=modular?DOOR_I.maxX:playableAreaWidth/2-1.5;
-                player.mesh.position.x = spawnX !== null ? spawnX : (modular?DOOR_I.entryX:0);
-                player.mesh.position.y = modular?groundAt(player.mesh.position.x):GAMEPLAY_LANE_FOOT_Y;
-                if(modular || touchingModular) {player.velocity.set(0,0,0);player.isGrounded=true;player.isJumping=false;player.jumpInputReceived=false;}
+                player.cancelAction();
+                player.airJumpAvailable = false;
+                player.crouchFrame = 0;
+                player.floorLight.intensity = layout ? .77 : 2;
+                player.minPlayerX = layout?.minX ?? -playableAreaWidth/2+1.5;
+                player.maxPlayerX = layout?.maxX ?? playableAreaWidth/2-1.5;
+                player.mesh.position.x = spawnX ?? layout?.entryX ?? 0;
+                player.mesh.position.y = layout ? groundAt(player.mesh.position.x, layout) : GAMEPLAY_LANE_FOOT_Y;
+                if (touchingModular) {
+                    player.velocity.set(0,0,0);
+                    player.isGrounded=true;
+                    player.isJumping=false;
+                    player.jumpInputReceived=false;
+                    player.pendingShot=null;
+                    player.currentState='idle';
+                }
                 player.mesh.position.z = GAMEPLAY_LANE_Z;
                 cameraDirector.snapToPlayer(player);
             }
         }
 
         const MAPS = {
+            ...Object.fromEntries(Object.keys(DOOR_I_INTERIORS).map(id => [id, { id }])),
             dungeon_1: {
                 id: 'dungeon_1',
                 name: 'El Salón Principal',
@@ -4430,7 +4643,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 ],
                 specters: [], // Cleared
             },
-            room_1: { id: 'room_1', name: 'El calabozo', gates: [{ id: 'return_1', x: DOOR_I.entryX, destination: 'dungeon_1', numeral: 'I' }], specters: [] },
+            room_1: { id: 'room_1', name: 'El calabozo', gates: [{ id: 'return_1', x: DOOR_I_GATE_X, destination: 'dungeon_1', numeral: 'I' }], specters: [] },
             room_2: { id: 'room_2', name: 'Habitación 2', gates: [{ id: 'return_2', x: 0, destination: 'dungeon_1', numeral: 'II' }], specters: [] },
             room_3: { id: 'room_3', name: 'Habitación 3', gates: [{ id: 'return_3', x: 0, destination: 'dungeon_1', numeral: 'III' }], specters: [] },
             room_4: { id: 'room_4', name: 'Habitación 4', gates: [{ id: 'return_4', x: 0, destination: 'dungeon_1', numeral: 'IV' }], specters: [] },
@@ -4459,7 +4672,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     depthWrite: false
                 });
                 const enemyGeometry = new THREE.PlaneGeometry(enemyWidth, enemyHeight);
-                enemyGeometry.translate(0, enemyHeight / 2, 0);
+                enemyGeometry.translate(0, enemyHeight / 2 - GAMEPLAY_LANE_FOOT_Y / getScaleFromPath(assetUrls.enemyX1Run), 0);
                 this.mesh = new THREE.Mesh(enemyGeometry, enemyMaterial);
 
                 // Scale Logic
@@ -4639,17 +4852,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             constructor(scene, initialX) {
                 this.scene = scene;
                 // Textures with NearestFilter
-                this.runTexture = getCachedTexture(assetUrls.enemyX1Run, (texture) => {
+                this.runTexture = getCachedTexture('assets/sprites/aligned/enemy-run.webp', (texture) => {
                     texture.magFilter = THREE.NearestFilter;
                     texture.minFilter = THREE.NearestFilter;
                 });
 
-                this.attackTexture = getCachedTexture(assetUrls.enemyX1Attack, (texture) => {
+                this.attackTexture = getCachedTexture('assets/sprites/aligned/enemy-attack.webp', (texture) => {
                     texture.magFilter = THREE.NearestFilter;
                     texture.minFilter = THREE.NearestFilter;
                 });
 
-                this.deathTexture = getCachedTexture(assetUrls.enemyX1Death, (texture) => {
+                this.deathTexture = getCachedTexture('assets/sprites/aligned/enemy-death.webp', (texture) => {
                     texture.magFilter = THREE.NearestFilter;
                     texture.minFilter = THREE.NearestFilter;
                 });
@@ -4667,14 +4880,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 const enemyMaterial = new THREE.MeshBasicMaterial({
                     map: this.runTexture,
                     transparent: true,
-                    alphaTest: 0.1,
+                    alphaTest: 0.5,
                     side: THREE.DoubleSide,
                     depthWrite: false
                 });
                 const enemyGeometry = new THREE.PlaneGeometry(enemyWidth, enemyHeight);
                 // Igual que el jugador: la base del frame es el punto de apoyo.
                 // Esto cubre también la animación de muerte, que usa otra hoja.
-                enemyGeometry.translate(0, enemyHeight / 2, 0);
+                enemyGeometry.translate(0, enemyHeight / 2 - GAMEPLAY_LANE_FOOT_Y / getScaleFromPath(assetUrls.enemyX1Run), 0);
                 this.mesh = new THREE.Mesh(enemyGeometry, enemyMaterial);
 
                 // Scale Logic (Using Run texture as reference)
@@ -4857,6 +5070,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (!this.hasDetectedPlayer) {
                     if (distanceToPlayer < this.detectionRange) {
                         this.hasDetectedPlayer = true;
+                        if (!roomEncounterCuePlayed && dungeonRoomIds.includes(currentLevelId)) {
+                            roomEncounterCuePlayed = true;
+                            playAudio('door_i_monster_cue', false, 1, .73);
+                        }
                         this.playScopedSound('enemy1_roar', 0.95 + Math.random() * 0.1, 0.8, distanceToPlayer);
                         this.state = 'PURSUE';
                     } else {
@@ -4945,6 +5162,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (index > -1) {
                     allEnemiesX1.splice(index, 1);
                 }
+                if (currentLevelId === 'room_1') doorIMap.acquire();
             }
         }
 
@@ -5240,7 +5458,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 
                 const material = new THREE.PointsMaterial({
-                    map: textureLoader.load(assetUrls.sparkParticle),
+                    map: sparkMap,
                     color: 0x00FFFF,
                     size: 0.3,
                     transparent: true,
@@ -5257,10 +5475,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             update(deltaTime) {
                 this.life -= deltaTime;
                 if (this.life <= 0) {
-                    this.scene.remove(this.mesh);
+                    this.dispose();
                     return false;
                 }
 
+                this.mesh.visible = Math.abs(this.mesh.geometry.attributes.position.array[0] - camera.position.x)
+                    <= getCameraActiveXRange(4, GAMEPLAY_LANE_Z);
+                if (!this.mesh.visible) return true;
                 const positions = this.mesh.geometry.attributes.position.array;
                 const gravity = 5.0;
 
@@ -5274,6 +5495,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.geometry.attributes.position.needsUpdate = true;
                 this.mesh.material.opacity = this.life;
                 return true;
+            }
+
+            dispose() {
+                this.scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
             }
         }
 
@@ -5389,6 +5616,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Units/second. 30 preserves the old ~0.5 units/frame feel at 60 FPS
                 // without changing speed when the device drops frames.
                 this.speed = 30.0;
+                this.firstUpdate = true;
+                this.remainingFlight = 4;
 
                 // Use getCachedTexture to guarantee correct loading and independent UV offsets
                 this.texture = getCachedTexture(assetUrls.projectileSprite, (tex) => {
@@ -5485,8 +5714,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 // 3. Sparks (Legacy optimization)
                 this.sparks = [];
-                this.sparkTexture = textureLoader.load(assetUrls.sparkParticle);
-                this.sparkTimer = 0;
 
                 // 4. Flash
                 this.flashMesh = null;
@@ -5524,6 +5751,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.flashMesh.material.opacity -= 5.0 * deltaTime;
                 if (this.flashMesh.material.opacity <= 0) {
                     this.scene.remove(this.flashMesh);
+                    this.flashMesh.geometry.dispose();
+                    this.flashMesh.material.dispose();
                     this.flashMesh = null;
                 }
             }
@@ -5549,7 +5778,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 for (let i = 0; i < 12; i++) {
                     const sparkMat = new THREE.SpriteMaterial({
-                        map: this.sparkTexture,
+                        map: sparkMap,
                         color: impactColor,
                         transparent: true,
                         opacity: 0.95,
@@ -5587,7 +5816,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     if (burst.life <= 0) {
                         this.scene.remove(burst.mesh);
                         if (burst.mesh.material) burst.mesh.material.dispose();
-                        if (burst.mesh.geometry) burst.mesh.geometry.dispose();
+                        if (burst.type === 'ring') burst.mesh.geometry.dispose();
                         this.impactBursts.splice(i, 1);
                     }
                 }
@@ -5601,11 +5830,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     s.mesh.material.opacity = s.life * 2.0;
                     if (s.life <= 0) {
                         this.scene.remove(s.mesh);
+                        s.mesh.material.dispose();
                         this.sparks.splice(i, 1);
                     }
                 }
 
-                if (this.state !== 'FLIGHT') return;
+                if (this.state !== 'FLIGHT' || !isObjectNearActiveView(this, 3)) return;
 
                 if (this.sparks.length < 10) {
                     const dir = new THREE.Vector3(Math.cos(this.angle), Math.sin(this.angle), 0);
@@ -5614,7 +5844,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     spawnPos.y += (Math.random() - 0.5) * 0.2;
 
                     const sparkMat = new THREE.SpriteMaterial({
-                        map: this.sparkTexture,
+                        map: sparkMap,
                         color: 0x00FFFF,
                         transparent: true,
                         opacity: 1.0,
@@ -5702,44 +5932,58 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 return true;
             }
 
-            detectImpact() {
-                // Exact wall impact point: don't let the sprite overshoot and then
-                // snap back while the impact animation is playing.
-                if (this.mesh.position.x < player.minPlayerX || this.mesh.position.x > player.maxPlayerX) {
-                    this.mesh.position.x = THREE.MathUtils.clamp(
-                        this.mesh.position.x,
-                        player.minPlayerX,
-                        player.maxPlayerX
-                    );
-                    this.triggerImpact('wall');
-                    return true;
-                }
-
-                for (const enemy of allSimpleEnemies) {
-                    if (!enemy.isAlive) continue;
-                    if (Math.abs(enemy.mesh.position.x - this.mesh.position.x) > 10) continue;
-
-                    const enemyCenter = enemy.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
-                    if (this.mesh.position.distanceTo(enemyCenter) < 2.5) {
-                        enemy.takeHit();
-                        this.triggerImpact('enemy');
-                        return true;
+            moveAndCollide(dt) {
+                const start = this.mesh.position;
+                const dx = this.velocity.x * dt;
+                const dy = this.velocity.y * dt;
+                const endX = start.x + dx;
+                const endY = start.y + dy;
+                const layout = modularLayout();
+                let contact = layout
+                    ? traceDoorITerrain(start.x, start.y, endX, endY, .22, layout)
+                    : null;
+                if (dx && currentLevelId === 'room_1' && !doorIFixtures.doorOpen) {
+                    const doorX = DOOR_I_ROUTE.woodDoorX;
+                    const time = (doorX - Math.sign(dx) * .22 - start.x) / dx;
+                    const y = start.y + time * dy - (groundAt(doorX) - GAMEPLAY_LANE_FOOT_Y);
+                    if (time >= 0 && time <= 1 && y >= -.22 && y <= 4.77) {
+                        contact = Math.min(contact ?? 1, time);
                     }
                 }
-
-                for (const enemy of allEnemiesX1) {
-                    if (!enemy.isAlive || enemy.isDying) continue;
-                    if (Math.abs(enemy.mesh.position.x - this.mesh.position.x) > 10) continue;
-
-                    const enemyCenter = enemy.mesh.position.clone().add(new THREE.Vector3(0, 2.0, 0));
-                    if (this.mesh.position.distanceTo(enemyCenter) < 2.5) {
-                        enemy.takeHit();
-                        this.triggerImpact('enemy');
-                        return true;
-                    }
+                if (dx && !layout) {
+                    const boundary = dx < 0 ? player.minPlayerX : player.maxPlayerX;
+                    const wallTime = (boundary - start.x) / dx;
+                    if (wallTime <= 1) contact = Math.max(0, wallTime);
                 }
 
-                return false;
+                // Sweep the same hit volume used by enemies and take the first contact.
+                const travelSquared = dx * dx + dy * dy;
+                let hitEnemy = null;
+                for (const enemies of [allSimpleEnemies, allEnemiesX1]) {
+                    for (const enemy of enemies) {
+                        if (!enemy.isAlive || enemy.isDying) continue;
+                        const offsetX = start.x - enemy.mesh.position.x;
+                        if (Math.abs(offsetX) > 2.5 + Math.abs(dx)) continue;
+                        const offsetY = start.y - enemy.mesh.position.y - 2;
+                        const offsetZ = start.z - enemy.mesh.position.z;
+                        const c = offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ - 2.5 ** 2;
+                        const b = offsetX * dx + offsetY * dy;
+                        const discriminant = b * b - travelSquared * c;
+                        const hit = c <= 0 ? 0 : discriminant < 0 || !travelSquared
+                            ? Infinity : (-b - Math.sqrt(discriminant)) / travelSquared;
+                        if (hit >= 0 && hit <= 1 && (contact === null || hit < contact)) {
+                            contact = hit;
+                            hitEnemy = enemy;
+                        }
+                    }
+                }
+                const fraction = contact ?? 1;
+                start.x += dx * fraction;
+                start.y += dy * fraction;
+                if (contact !== null) {
+                    hitEnemy?.takeHit();
+                    this.triggerImpact(hitEnemy ? 'enemy' : 'wall');
+                }
             }
 
             update(deltaTime) {
@@ -5750,8 +5994,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // PHYSICS FIRST. Previously the sprite moved after the procedural
                 // core/trail were positioned, leaving the sprite ~0.5 units ahead.
                 if (this.state !== 'IMPACT') {
-                    this.mesh.position.addScaledVector(this.velocity, dt);
-                    this.detectImpact();
+                    this.remainingFlight -= dt;
+                    if (this.remainingFlight <= 0) {
+                        this.cleanup();
+                        this.isDead = true;
+                        return false;
+                    }
+                    // Draw the first frame from the palm before moving the shot.
+                    this.moveAndCollide(this.firstUpdate ? 0 : dt);
+                    this.firstUpdate = false;
                 }
 
                 // VISUALS SECOND: sprite, core, trail and collision point now share
@@ -5769,6 +6020,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             cleanup() {
                 this.scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
+                this.texture.dispose();
                 if (this.plasmaCore) {
                     this.scene.remove(this.plasmaCore);
                     if (this.plasmaCore.material && this.plasmaCore.material !== sharedCoreMaterial) {
@@ -5776,15 +6030,23 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     }
                 }
                 this.trail.dispose();
-                this.sparks.forEach(s => this.scene.remove(s.mesh));
+                this.sparks.forEach(({ mesh }) => {
+                    this.scene.remove(mesh);
+                    mesh.material.dispose();
+                });
                 this.sparks = [];
                 this.impactBursts.forEach(burst => {
                     this.scene.remove(burst.mesh);
                     if (burst.mesh.material) burst.mesh.material.dispose();
-                    if (burst.mesh.geometry) burst.mesh.geometry.dispose();
+                    if (burst.type === 'ring') burst.mesh.geometry.dispose();
                 });
                 this.impactBursts = [];
-                if (this.flashMesh) this.scene.remove(this.flashMesh);
+                if (this.flashMesh) {
+                    this.scene.remove(this.flashMesh);
+                    this.flashMesh.geometry.dispose();
+                    this.flashMesh.material.dispose();
+                    this.flashMesh = null;
+                }
             }
         }
 

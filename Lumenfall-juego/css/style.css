@@ -421,6 +421,20 @@ html, body {
             padding-top: 5px;
         }
 
+        #btn-melee {
+            align-self: center;
+            width: max-content;
+            height: 38px;
+            border: 1px solid #486477;
+            border-radius: 5px;
+            padding: 0 9px;
+            background: #111c24;
+            color: #e7f5ff;
+            font: inherit;
+            font-size: clamp(11px, 2.4vmin, 14px);
+            touch-action: manipulation;
+        }
+
         .control-btn img {
             width: 50%;
             height: 50%;
@@ -633,121 +647,89 @@ html, body {
             transform: scale(0.95);
         }
 
-        #pause-menu {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.8);
-            display: none;
-            flex-direction: column;
-            justify-content: space-around; /* Changed from center */
-            align-items: center;
-            z-index: 102;
-            color: white;
-            opacity: 0;
-            transition: opacity 0.3s ease-in;
-            text-align: center;
-            padding: 5vh 0; /* Added padding */
-            box-sizing: border-box; /* Added for better padding behavior */
-        }
-
-        #pause-menu.active {
-            display: flex;
-            opacity: 1;
-        }
-
-        .pause-menu-content {
-            overflow-y: auto;
-            /* max-height: 70vh; */ /* Let's let the flexbox handle the height */
-            width: 100%;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 20px 0;
-            scrollbar-width: thin;
-            scrollbar-color: #3498db rgba(0,0,0,0.5);
-        }
-
-        /* For Webkit browsers */
-        .pause-menu-content::-webkit-scrollbar {
-            width: 8px;
-        }
-        .pause-menu-content::-webkit-scrollbar-track {
-            background: rgba(0,0,0,0.5);
-            border-radius: 4px;
-        }
-        .pause-menu-content::-webkit-scrollbar-thumb {
-            background-color: #3498db;
-            border-radius: 4px;
-        }
-
-        .menu-item {
-            margin: 10px;
-            font-size: 1.5em;
-        }
-
-        .pause-button {
-            margin: 10px 0;
-            font-size: 1.2em;
-            background-color: rgba(52, 152, 219, 0.8);
-            border: 1px solid rgba(0, 170, 255, 0.5);
-            border-radius: 10px;
-            padding: 12px 25px;
-            cursor: pointer;
-            transition: background-color 0.2s, transform 0.1s;
-            color: white;
-            width: 250px;
-        }
-        .pause-button:hover {
-            background-color: rgba(41, 128, 185, 1);
-        }
-
-
-        .slider-container {
-            width: 250px;
-            margin: 10px auto;
-        }
-
-        .slider {
-            width: 100%;
-            cursor: pointer;
-        }
-
-        .close-btn {
-            margin-top: 20px;
-            padding: 10px 20px;
-            background-color: #3498db;
-            border: none;
-            border-radius: 10px;
-            color: white;
-            cursor: pointer;
-            font-size: 1.2em;
-        }
-
-        .audio-control-panel {
-            border-top: 1px solid #3498db;
-            margin-top: 20px;
-            padding-top: 10px;
-        }
-
-        .audio-control {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            width: 350px;
-            margin: 5px 0;
-        }
-
-        .audio-control button {
-            padding: 5px 10px;
-            background-color: #3498db;
-            border: none;
-            color: white;
-            cursor: pointer;
-            border-radius: 5px;
-        }
+#pause-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 10005;
+    display: none;
+    place-items: center;
+    padding: 10px 16px;
+    background: #03070bd4;
+    color: #f0ebe1;
+    color-scheme: dark;
+    box-sizing: border-box;
+    font: 15px/1.24 system-ui, sans-serif;
+}
+#pause-menu.active { display: grid; }
+.pause-panel {
+    box-sizing: border-box;
+    width: min(100%, 650px);
+    max-height: calc(100dvh - 20px);
+    overflow: auto;
+    padding: clamp(12px, 3vw, 22px);
+    border: 1px solid #42606a;
+    background: radial-gradient(ellipse at top, #192632, #0b1017 75%);
+    box-shadow: 0 18px 60px #000a, inset 0 0 0 4px #0b111a;
+    border-radius: .5rem;
+}
+.pause-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
+#pause-title { font: 700 clamp(1.1rem, 3vw, 1.7rem) Cinzel, Georgia, serif; margin: 0; }
+.pause-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.pause-settings fieldset { min-width: 0; padding: .55rem .7rem; border: 1px solid #35444c; border-radius: .28rem; }
+.pause-settings legend { padding: 0 .35rem; color: #9ed6ee; font-weight: 600; }
+.setting-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+#pause-menu button {
+    font: inherit;
+    font-size: .88rem;
+    padding: .34rem .6rem;
+    min-height: 34px;
+    color: #edf7fa;
+    background: #172832;
+    border: 1px solid #4a626d;
+    border-radius: .26rem;
+}
+#pause-menu button:not(:disabled), #door-i-action { cursor: pointer; }
+#pause-menu button:disabled { opacity: .52; }
+#pause-menu :focus-visible, #door-i-action:focus-visible { outline: 2px solid #83d6ff; outline-offset: 2px; }
+#pause-menu #resume-button { background: #123b50; border-color: #609bb3; padding-inline: .95rem; }
+#pause-menu [aria-pressed="true"] { color: #ffcdaa; }
+#vibration-status { min-height: 1.2em; margin: .28rem 0 0; font-size: .73rem; color: #bdd0d9; }
+.audio-setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .09rem .35rem; margin-bottom: .35rem; }
+.audio-setting input { grid-column: 1 / -1; width: 100%; accent-color: #80c9e6; }
+#door-i-action {
+    position: fixed;
+    width: 56px;
+    height: 56px;
+    transform: translate(-50%, -50%);
+    z-index: 10002;
+    background: transparent;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+#door-i-action:active { box-shadow: inset 0 0 12px #75c4ff42; }
+.setting-choices { display: flex; gap: 3px; }
+#pause-menu .setting-choices button { font-size: .74rem; padding-inline: .39rem; }
+#pause-menu .setting-choices [aria-pressed="true"] { color: #e6cd98; border-color: #ae8e5a; background: #2c2524; }
+#dialogue-box.door-i-note {
+    max-width: min(86vw, 460px);
+    width: max-content;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    top: auto;
+    padding: .4rem .7rem;
+    border: 1px solid #7e694d8c;
+    border-radius: .3rem;
+    background: #11151be8;
+    box-shadow: none;
+    color: #e6d7bd;
+    font: 500 clamp(.75rem, 2vw, .95rem) Georgia, serif;
+    pointer-events: none;
+}
+@media (max-width: 540px) and (orientation: portrait) {
+    .pause-settings { grid-template-columns: minmax(0, 1fr); }
+}
 
         #transition-overlay {
             position: fixed;
@@ -1067,3 +1049,79 @@ body.gate-unlock-cinematic::before {
 body.gate-unlock-cinematic::after {
     bottom: 0;
 }
+
+/* Ancient map and the in-game access to the existing pause screen. */
+#game-options {
+    position: fixed;
+    z-index: 10002;
+    top: max(9px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: 42px;
+    height: 42px;
+    border: 1px solid #7d694d;
+    border-radius: 50%;
+    background: radial-gradient(circle, #292922 8%, #12171a 65%);
+    color: #ccb68d;
+    font: 500 1.35rem/1 Georgia, serif;
+    box-shadow: inset 0 0 0 2px #101318, 0 0 10px #000a;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+body.gate-unlock-cinematic #game-options { visibility: hidden; }
+#door-i-map {
+    box-sizing: border-box;
+    width: min(33rem, 88vw);
+    max-height: 85dvh;
+    color: #3d2819;
+    border: 1px solid #9a6638;
+    border-radius: 6% 3% 4% 3% / 2%;
+    padding: clamp(12px, 4vw, 28px);
+    background: radial-gradient(ellipse at 45% 48%, #f0d6a0 10%, #d9ae70 73%, #a87040 100%);
+    box-shadow: inset 0 0 25px #7646239c, 0 14px 55px #060201d8;
+    text-align: center;
+    font-family: Georgia, serif;
+}
+#door-i-map[open] { animation: door-i-unfold .42s ease-out both; }
+#door-i-map::backdrop { background: #08090c89; }
+#door-i-map h2 { margin: 0 0 .8rem; font-size: clamp(1.15rem, 4vw, 1.65rem); }
+.door-i-map-route { display: flex; padding: 0; margin: 0 0 .85rem; list-style: none; }
+.door-i-map-route li {
+    position: relative;
+    flex: 1;
+    margin-top: .75rem;
+    padding: .65rem .25rem .35rem;
+    border-top: 2px solid #84572f;
+}
+.door-i-map-route li::before {
+    position: absolute;
+    top: -.36rem;
+    left: calc(50% - .32rem);
+    width: .65rem;
+    height: .65rem;
+    content: '';
+    transform: rotate(45deg);
+    background: #84572f;
+}
+.door-i-map-route [aria-current] { background: #f8e1ad93; border-top-color: #18516a; }
+.door-i-map-route [aria-current]::before { background: #18516a; }
+.door-i-map-route span { display: block; margin-top: .18rem; font: .8rem system-ui, sans-serif; }
+#door-i-map button { padding: .5rem 1rem; border: 1px solid #84572f; background: #53361f; color: #fff2cf; }
+#open-door-i-map:disabled { opacity: .45; }
+@keyframes door-i-unfold {
+    from { opacity: 0; transform: translateY(24px) scale(.7, .35) rotate(-4deg); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #door-i-map[open] { animation: none; }
+}
+
+/* The second row is the route below the ravine. */
+.door-i-map-route { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem .12rem; }
+.door-i-map-route .unexplored { opacity: .61; }
+@media (orientation: portrait) and (max-width: 550px) {
+    .door-i-map-route { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+#transition-overlay.door-i-crossing { z-index: 10008; background: #03070c; transition-duration: .19s; }
+#transition-overlay.door-i-crossing #loading-content { display: none; }
