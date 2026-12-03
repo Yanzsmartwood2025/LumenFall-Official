@@ -2,7 +2,7 @@ import { buildDoorMasonry } from './door-i-doorframe.js';
 import { DOOR_I_ROUTE } from './door-i-map.js';
 import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
 
-export const DOOR_I_FIXTURE_X = { lever: 78.75, wood: DOOR_I_ROUTE.woodDoorX, iron: 75.8 };
+export const DOOR_I_FIXTURE_X = { lever: 78.75, wood: DOOR_I_ROUTE.woodDoorX, iron: 75.8, tower: 69.1 };
 
 export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodMap, ironDoorMap, fixtures }) {
     const group = new THREE.Group();
@@ -77,7 +77,8 @@ export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodMap, i
     const doorX = DOOR_I_FIXTURE_X.wood;
     const woodDoor = doorway('door-i-oak-door', doorX, laneZ - 1.10, 3.08, 4.55, oak);
     const ironX = DOOR_I_FIXTURE_X.iron;
-    doorway('door-i-iron-door', ironX, laneZ - 1.55, 2.22, 3.64, iron);
+    const returnDoor = doorway('door-i-iron-door', ironX, laneZ - 1.55, 2.22, 3.64, iron);
+    doorway('door-i-tower-door', DOOR_I_FIXTURE_X.tower, laneZ - 1.55, 2.55, 3.92, oak);
 
     const leverX = DOOR_I_FIXTURE_X.lever;
     const leverY = groundAt(leverX) - FOOT_OFFSET;
@@ -100,11 +101,13 @@ export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodMap, i
             if (!fixtures.lever && here(leverX, 1.8)) return 'lever';
             if (here(doorX, 2.65)) return 'wood';
             if (here(ironX, 1.65)) return 'iron';
+            if (here(DOOR_I_FIXTURE_X.tower, 1.65)) return 'tower';
             return null;
         },
         update(dt) {
             const blend = 1 - Math.exp(-10 * dt);
             const target = fixtures.doorOpen ? 1.26 : 0;
+            returnDoor.rotation.y += ((fixtures.returnOpen ? 1.26 : 0) - returnDoor.rotation.y) * blend;
             woodDoor.rotation.y += (target - woodDoor.rotation.y) * blend;
             handle.rotation.z = fixtures.lever ? -1.06 : .39;
             indicator.material = fixtures.lever ? unlatched : locked;

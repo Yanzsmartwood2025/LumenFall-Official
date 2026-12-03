@@ -3,7 +3,7 @@ import { DOOR_I_FIXTURE_X } from './levels/door-i-passage.js';
 // --- src/game.js (Lógica Principal) ---
 import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, traceDoorITerrain, buildTerrain, hasHeadroom } from './levels/modular-terrain.js';
 import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
-import { createDoorIMap, DOOR_I_ROUTE } from './levels/door-i-map.js';
+import { createDoorIMap, DOOR_I_ROUTE, DOOR_I_MODULES, doorIModuleAt } from './levels/door-i-map.js';
 import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable, pulseHaptics, stopHaptics } from './game-settings.js';
 import { DOOR_I_INTERIORS } from './levels/door-i-interiors.js';
 import { buildDoorIInterior } from './levels/build-door-i-interior.js';
@@ -15,7 +15,7 @@ let doorIAtmosphere = null;
 let doorIInterior = null;
 const visitedDoorIModules = new Set();
 let doorIMoanTimer = 0;
-const doorIFixtures = { lever: false, doorOpen: false };
+const doorIFixtures = { lever: false, doorOpen: false, returnOpen: false };
 let doorIMoanIndex = 0;
 let roomEncounterCuePlayed = false;
 const DOOR_I_MOANS = [0, 1, 2, 3].map(index => 'door_i_moan_' + index);
@@ -789,6 +789,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         playAudio('door_i_lift_chain', false, 1, .72);
                     }
                 } else {
+                    if (fixture.unlockReturn) doorIFixtures.returnOpen = true;
                     playAudio('puerta');
                     triggerTransition(fixture.to, fixture.spawn);
                 }
@@ -809,6 +810,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     doorIFixtures.doorOpen = true;
                     playAudio('puerta');
                     triggerTransition('door_i_shaft', -7.25);
+                } else if (action === 'iron' && doorIFixtures.returnOpen) {
+                    playAudio('puerta');
+                    triggerTransition('door_i_return', 10.8);
+                } else if (action === 'tower') {
+                    playAudio('puerta');
+                    triggerTransition('door_i_tower');
                 } else if (action === 'wood' || action === 'iron') {
                     showDialogue(action === 'wood' ? 'woodLocked' : 'metalLocked', 2400);
                 }
@@ -1806,9 +1813,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 let localPrompt = null;
                 if (fixture) {
                     const x = DOOR_I_FIXTURE_X[fixture];
-                    const locked = fixture === 'iron' || (fixture === 'wood' && !doorIFixtures.lever);
+                    const locked = (fixture === 'iron' && !doorIFixtures.returnOpen)
+                        || (fixture === 'wood' && !doorIFixtures.lever);
                     const label = fixture === 'lever' ? 'leverAction'
-                        : locked ? 'inspectAction' : doorIFixtures.doorOpen ? 'shaftAction' : 'doorAction';
+                        : locked ? 'inspectAction' : fixture !== 'wood' ? 'crossAction'
+                            : doorIFixtures.doorOpen ? 'shaftAction' : 'doorAction';
                     promptAnchor.set(x,groundAt(x)+(fixture === 'lever' ? 1.8 : 2.82),GAMEPLAY_LANE_Z+.05);
                     isNearInteractable = true;
                     interactableObject = { type: 'door-i-fixture' };
@@ -1888,14 +1897,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             menu: () => isPaused ? resumeGame() : pauseGame(),
             language: () => currentLanguage,
             passageOpen: () => doorIFixtures.doorOpen,
+            returnOpen: () => doorIFixtures.returnOpen,
             visited: visitedDoorIModules,
-            location: () => {
-                if (doorIInterior) return currentLevelId;
-                if (currentLevelId !== 'room_1' || !player) return -1;
-                const x = player.mesh.position.x;
-                if (x >= DOOR_I_ROUTE.passageStart) return 3;
-                return x >= DOOR_I_ROUTE.terraceStart ? 2 : x >= DOOR_I_ROUTE.bridgeStart ? 1 : 0;
-            }
+            location: () => player && doorIModuleAt(currentLevelId, player.mesh.position.x, doorIInterior?.dock)
         });
         const musicVolumeSlider = document.getElementById('music-volume');
         const sfxVolumeSlider = document.getElementById('sfx-volume');
@@ -2212,14 +2216,20 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     player = new Player();
                     window.player = player;
                     doorIMap.enableOptions();
-                    if (terrainPreview) {
+                    let previewEntry;
+                    if (terrainPreview || isLiveMode) {
                         currentLevelId = 'room_1';
+                        Object.assign(doorIFixtures, { lever: true, doorOpen: true, returnOpen: true });
+                        const module = new URLSearchParams(location.search).get('module') || '';
+                        if (/^(0?[1-9]|1[0-9]|20)$/.test(module)) {
+                            previewEntry = DOOR_I_MODULES[Number(module) - 1];
+                        }
                         firstFlameTriggered = true;
                         completedRooms.room_1 = true;
                         window.firstKillHappened = true;
                         doorIMap.acquire({ announce: false });
                     }
-                    loadLevelById(currentLevelId);
+                    loadLevelById(previewEntry?.level ?? currentLevelId, previewEntry?.x);
                     animate();
                     const status=document.getElementById('terrain-preview-status'); if(status)status.hidden=true;
                 } catch(error) { reportPreviewError(error); console.error(error); isGameStarting=false; }

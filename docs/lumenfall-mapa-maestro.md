@@ -36,7 +36,7 @@ flowchart TB
 
 ## Puerta I · Cómo se conectan los 20 módulos
 
-De la entrada existente hasta la cisterna se conserva el recorrido del [plano de producción](puerta-i-plano-20-modulos.md). El módulo 08 ya anticipa un retorno cerrado. Los bloques 16–20 de abajo quedan definidos para construir el final de la región.
+De la entrada existente hasta la cisterna se conserva el recorrido del [plano de producción](puerta-i-plano-20-modulos.md). La reja 08 conecta con el retorno. Los bloques 16–20 tienen un recorrido jugable de prototipo. Consulta la [guía de trabajo por módulos](puerta-i-guia-de-trabajo.md) para continuar el mapa y revisar el estado del arte.
 
 | Bloques | Planta y función | Conexión |
 |---|---|---|
@@ -51,7 +51,7 @@ De la entrada existente hasta la cisterna se conserva el recorrido del [plano de
 | 19 · Conducto | Subida de retorno con repisas. El mismo paso de hierro se abre desde el lado opuesto y queda disponible en ambos sentidos. | 18 → 19 ↔ 08 → 06 |
 | 20 · Torre opcional | Subida vertical de prueba para un salto extra. El camino principal puede cerrarse sin subirla. | 06 ↔ 20 → 01 o Salón Principal |
 
-Los pasos de puertas al pozo, vestíbulo, laboratorio y cisterna ya existen. El cambio visible de esta entrega es la hoja de madera y cuerda del módulo 10. El Pulso de Ánima, el cierre embrujado y los nuevos módulos quedan definidos en el plano para el prototipo de recorrido.
+Los pasos de puertas al pozo, vestíbulo, laboratorio y cisterna ya existen. El cambio visible de esta entrega es la hoja de madera y cuerda del módulo 10. El Pulso de Ánima y el sello embrujado siguen previstos. El prototipo de los módulos 16–20 usa fondos temporales y deja la arena sin enemigos para comprobar el recorrido.
 
 ## Aspecto y lectura de las puertas
 
