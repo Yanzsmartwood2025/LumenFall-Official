@@ -1,3 +1,4 @@
+import { isLiveMode } from '../assets/js/auth-core.js';
 import { DOOR_I_FIXTURE_X } from './levels/door-i-passage.js';
 // --- src/game.js (Lógica Principal) ---
 import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, traceDoorITerrain, buildTerrain, hasHeadroom } from './levels/modular-terrain.js';
@@ -2164,7 +2165,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         });
 
         async function startGame() {
-            if (isGameStarting) return;
+            if (isGameStarting || (isLiveMode && !window.LumenfallAuth?.currentUser)) return;
             isGameStarting = true;
 
             // UX Immediate Feedback

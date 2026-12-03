@@ -1,4 +1,6 @@
-const key = 'lumenfall-game-settings';
+const key = new URLSearchParams(window.location.search).get('mode') === 'live'
+    ? 'lumenfall-live-settings'
+    : 'lumenfall-game-settings';
 const volume = (value, fallback) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
 
 export function readGameSettings() {
