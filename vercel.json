@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --prefix Lumenfall-juego",
+  "buildCommand": "npm run build --prefix Lumenfall-juego && node tools/package-vercel.mjs",
+  "outputDirectory": "vercel-output"
+}
