@@ -156,11 +156,12 @@ export function buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, compactE
             flashLight.intensity = illumination * (strong ? 1.32 : .84);
             background.material.opacity = .16 + illumination * .19;
             const rainZ = laneZ - 10.4;
+            const rainShift = Math.max(0, cameraX - 25) * .86;
             const rainRange = view.halfWidth(rainZ);
             let rainIndex = 0;
             for (let i = 0; i < rainCount; i++) {
                 const phase = (time * (1.1 + i % 5 * .07) + i * .618) % 1;
-                const x = ((i * 13.13) % 60) - 30 + (phase - .5) * 2.65 + cameraX * .14;
+                const x = ((i * 13.13) % 60) - 30 + (phase - .5) * 2.65 + cameraX * .14 + rainShift;
                 if (Math.abs(x - cameraX) > rainRange) continue;
                 const y = 17.4 - phase * 18;
                 const z = rainZ + i % 6 * .73;

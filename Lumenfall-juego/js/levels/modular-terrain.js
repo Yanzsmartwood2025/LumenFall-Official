@@ -1,3 +1,5 @@
+import { DOOR_I_ROUTE } from './door-i-map.js';
+
 // Door I: reusable 2.5D terrain, collision and visual construction.
 // Coordinates are world units; y represents the existing character foot pivot.
 export const FOOT_OFFSET=.8;
@@ -10,7 +12,7 @@ const FOUNDATION_Y = -3.2;
 export const DOOR_I=Object.freeze({
   "entryX": -24,
   "minX": -28,
-  "maxX": 28,
+  "maxX": DOOR_I_ROUTE.end,
   "ground": [
     {
       "id": "entry",
@@ -48,7 +50,13 @@ export const DOOR_I=Object.freeze({
       "x1": 30,
       "y0": 4,
       "y1": 4
-    }
+    },
+    { id: 'ravine-stairs', x0: 30, x1: DOOR_I_ROUTE.bridgeStart, y0: 8.5, y1: 4.5, steps: 8 },
+    { id: 'wooden-bridge', x0: DOOR_I_ROUTE.bridgeStart, x1: DOOR_I_ROUTE.bridgeEnd, y0: 4.5, y1: 4.5 },
+    { id: 'ravine-bottom', x0: DOOR_I_ROUTE.bridgeEnd, x1: DOOR_I_ROUTE.terraceStart, y0: 2.4, y1: 2.4 },
+    { id: 'forest-ledge', x0: DOOR_I_ROUTE.terraceStart, x1: 63, y0: 4.9, y1: 4.9 },
+    { id: 'forest-stairs', x0: 63, x1: 70, y0: 4.9, y1: 7.4, steps: 5 },
+    { id: 'forest-overlook', x0: 70, x1: DOOR_I_ROUTE.end + 2, y0: 7.4, y1: 7.4 }
   ],
   "upper": [
     {
@@ -137,7 +145,7 @@ export function traceDoorITerrain(x, y, endX, endY, radius = 0) {
   for (const column of COLUMNS) {
     const minX = column.x0 - radius;
     const maxX = column.x1 + radius;
-    const minY = FOUNDATION_Y - radius;
+    const minY = (column.id === 'wooden-bridge' ? column.y - FOOT_OFFSET - .35 : FOUNDATION_Y) - radius;
     const maxY = column.y - FOOT_OFFSET + radius;
     if (Math.min(x, endX) > maxX || Math.max(x, endX) < minX
       || Math.min(y, endY) > maxY || Math.max(y, endY) < minY) continue;
@@ -242,6 +250,7 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
   const spans=[];
   const upperIds=new Set(layout.upper.map(section=>section.id));
   solidColumns(layout).forEach((column,index)=>{
+    if (column.id === 'wooden-bridge') return;
     const starts=batches.map(batch=>batch.p.length/3);
     const width=column.x1-column.x0;
     const count=Math.ceil(width/4.7);

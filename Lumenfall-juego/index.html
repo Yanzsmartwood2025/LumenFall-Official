@@ -90,6 +90,16 @@
         <div id="dialogue-box"></div>
     </div>
 
+    <button id="game-options" type="button" hidden>Opciones</button>
+    <dialog id="door-i-map" aria-labelledby="door-i-map-title">
+        <h2 id="door-i-map-title">Mapa antiguo</h2>
+        <ol class="door-i-map-route">
+            <li data-map-room><strong></strong><span></span></li>
+            <li data-map-room><strong></strong><span></span></li>
+            <li data-map-room><strong></strong><span></span></li>
+        </ol>
+        <button type="button">Cerrar mapa</button>
+    </dialog>
     <div id="pause-menu">
         <h2 data-translate-key="settings">Configuración</h2>
         <div class="pause-menu-content">
@@ -104,6 +114,8 @@
             <button id="gamepad-toggle" class="pause-button" data-translate-key="activateGamepad">Activar Control</button>
 
             <button id="vibration-toggle" class="pause-button" data-translate-key="toggleVibrationOn">Vibración: ON</button>
+
+            <button id="open-door-i-map" class="pause-button" type="button" disabled>Mapa</button>
 
             <div class="audio-control-panel">
                 <h3 data-translate-key="audioControls">Controles de Audio</h3>

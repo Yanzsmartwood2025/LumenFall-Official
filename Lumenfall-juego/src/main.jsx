@@ -11,6 +11,7 @@ if (!terrainPreview) {
   const status=document.createElement('div');status.id='terrain-preview-status';
   status.style.cssText='position:fixed;z-index:20000;left:10px;top:10px;max-width:85vw;padding:10px;background:#14171c;color:white;font:14px sans-serif;pointer-events:none';
   status.textContent='Puerta I — calabozo gótico';document.body.appendChild(status);
+  start.removeAttribute('data-translate-key');
   start.textContent='Probar Puerta I';
   start.addEventListener('click',event=>{
     event.stopImmediatePropagation();

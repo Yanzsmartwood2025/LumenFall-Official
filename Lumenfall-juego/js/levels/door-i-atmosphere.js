@@ -1,3 +1,4 @@
+import { buildDoorIRavine } from './door-i-ravine.js';
 import { buildDoorIForeground } from './door-i-foreground.js';
 import { buildDoorIStorm } from './door-i-storm.js';
 import { buildDoorITorches } from './door-i-torches.js';
@@ -5,7 +6,7 @@ import { createDoorIWaterMaterial } from './door-i-water.js';
 import { DOOR_I, DOOR_I_FRONT_DEPTH, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, FOOT_OFFSET, groundAt, solidColumns } from './modular-terrain.js';
 
 const ART = 'assets/textures/door-i/';
-const FREE_TORCHES = [-8, 3, 13, 22];
+const FREE_TORCHES = [-8, 3, 13, 22, 33, 57.8, 68.8];
 
 export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, compactEffects, onBatPass, onDrip, onThunder }) {
     const group = new THREE.Group();
@@ -108,6 +109,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
     const sections = [...DOOR_I.ground, ...DOOR_I.upper];
     for (const { id, x0, x1, y } of columns) {
         const section = sections.find(section => section.id === id);
+        if (id === 'wooden-bridge') continue;
         if (section.steps) {
             if (drawnStairs.has(id)) continue;
             drawnStairs.add(id);
@@ -136,6 +138,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
         return seed / 4294967296;
     };
     for (const column of columns) {
+        if (column.id === 'wooden-bridge') continue;
         const width = column.x1 - column.x0;
         const count = Math.max(1, Math.round(width / 1.15));
         const pitch = width / count;
@@ -269,6 +272,9 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
     });
     rockGeometry.translate(0, 0, -.78);
     instances(rockGeometry, stone, stones, .28);
+    const ravine = buildDoorIRavine(THREE, group, own, {
+        laneZ, forestMap: texture(ART + 'ravine-forest.webp'), stone
+    });
     const waterLevel = -2.10;
     const waterCenterZ = laneZ + 2.99;
     const storm = buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, compactEffects, onDrip, onThunder });
@@ -276,7 +282,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
         laneZ, chainMap, rootsMap: texture(ART + 'hanging-roots.webp')
     });
     const water = own(createDoorIWaterMaterial(THREE, scenery.map));
-    const channel = plane(56, 4.85, water, 0, waterLevel, waterCenterZ);
+    const channel = plane(DOOR_I.maxX - DOOR_I.minX, 4.85, water, (DOOR_I.maxX + DOOR_I.minX) / 2, waterLevel, waterCenterZ);
     channel.rotation.x = -Math.PI / 2;
     const floatingMaterial = name => own(new THREE.MeshStandardMaterial({
         map: texture(ART + 'canal-' + name + '.webp'), alphaTest: .45, side: THREE.DoubleSide,
@@ -365,6 +371,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
             const visible = (x, radius, range = mainRange) => Math.abs(x - cameraX) <= range + radius;
             stormLight.value = storm.update(dt, view);
             foreground.update(time, view);
+            ravine.update(view, stormLight.value);
             const rockRange = view.halfWidth(laneZ - 4) + 2;
             for (const batch of instanceWindows) {
                 const { mesh, entries } = batch;
@@ -384,12 +391,12 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
                 if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
             }
             moteMaterial.uniforms.time.value = time;
-            backdrop.position.x = cameraX * .24;
-            rearProps.position.x = backdrop.position.x;
+            backdrop.position.x = Math.min(cameraX, 30) * .24;
+            rearProps.position.x = Math.min(cameraX, 30) * .24;
             torches.updateHardware(view);
             rearTorches.updateHardware(view);
             rearFlames.forEach((flame, index) => {
-                const worldX = backdrop.position.x + rearSites[index].x;
+                const worldX = rearProps.position.x + rearSites[index].x;
                 flame.visible = visible(worldX, 1.5, rearRange);
                 if (!visible(worldX, 10, rearRange)) {
                     rearGlow.value[index].z = 0;

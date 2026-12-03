@@ -1,6 +1,7 @@
 // --- src/game.js (Lógica Principal) ---
 import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, traceDoorITerrain, buildTerrain } from './levels/modular-terrain.js';
 import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
+import { createDoorIMap, DOOR_I_ROUTE } from './levels/door-i-map.js';
 import { terrainPreview } from './levels/door-i-preview.js';
 
 let modularTerrain = null;
@@ -1571,7 +1572,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                              // Room I -> show/unlock Gate II, Room II -> Gate III, ... Room V -> Boss Gate VI.
                              // The current room exit becomes available automatically because completedRooms
                              // is already true before the cinematic begins.
-                             triggerNextGateUnlockCinematic(currentLevelId);
+                             if (currentLevelId !== 'room_1') triggerNextGateUnlockCinematic(currentLevelId);
                         }
                     }
                 }
@@ -1738,6 +1739,16 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const jozielHalo = document.getElementById('joziel-halo');
         const pauseMenu = document.getElementById('pause-menu');
         const resumeButton = document.getElementById('resume-button');
+        const doorIMap = createDoorIMap({
+            pause: pauseGame,
+            menu: () => isPaused ? resumeGame() : pauseGame(),
+            language: () => currentLanguage,
+            location: () => {
+                if (currentLevelId !== 'room_1' || !player) return -1;
+                const x = player.mesh.position.x;
+                return x >= DOOR_I_ROUTE.terraceStart ? 2 : x >= DOOR_I_ROUTE.bridgeStart ? 1 : 0;
+            }
+        });
         const musicVolumeSlider = document.getElementById('music-volume');
         const sfxVolumeSlider = document.getElementById('sfx-volume');
         const musicToggleButton = document.getElementById('music-toggle');
@@ -2005,6 +2016,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     createInteractionPrompt();
                     player = new Player();
                     window.player = player;
+                    doorIMap.enableOptions();
                     if(terrainPreview) currentLevelId='room_1';
                     loadLevelById(currentLevelId);
                     animate();
@@ -2039,7 +2051,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function resumeGame() {
-            if (!isPaused) return;
+            if (!isPaused || doorIMap.open) return;
             isPaused = false;
             playAudio('ambiente', true);
             pauseMenu.classList.remove('active');
@@ -2051,6 +2063,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             languageSelect.value = currentLanguage;
             pauseLanguageSelect.value = currentLanguage;
             updateUIText();
+            doorIMap.refresh();
         }
 
         function toggleGamepadMode() {
@@ -4798,6 +4811,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (index > -1) {
                     allEnemiesX1.splice(index, 1);
                 }
+                if (currentLevelId === 'room_1') doorIMap.acquire();
             }
         }
 
