@@ -48,6 +48,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             right: [[165, 186], [174, 188], [175, 185], [156, 187]],
             left: [[32, 189], [41, 189], [36, 188], [43, 189]],
         };
+        // Steady gait frames and horizontal corrections in atlas pixels.
+        const JOZIEL_RUN_CYCLE = {
+            left: [[5, 0], [6, -3], [7, 4], [8, 2], [9, -4], [10, 1]],
+            right: [[3, 0], [4, -2], [5, -1], [6, 3], [7, 3], [8, -3]],
+        };
+        const RUN_DISTANCE_PER_FRAME = .9;
         const firstIdleGestureDelay = () => 6 + 4 * Math.random();
         const idleGestureInterval = () => 10 + 6 * Math.random();
 
@@ -1889,7 +1895,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const btnAttack = document.getElementById('btn-attack');
         const btnShoot = document.getElementById('btn-shoot');
         const btnMelee = document.getElementById('btn-melee');
-        const jozielHalo = document.getElementById('joziel-halo');
         const pauseMenu = document.getElementById('pause-menu');
         const resumeButton = document.getElementById('resume-button');
         const doorIMap = createDoorIMap({
@@ -2351,7 +2356,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 startGame();
             }, { passive: false });
         }
-        if (jozielHalo) jozielHalo.addEventListener('click', pauseGame);
         if (resumeButton) resumeButton.addEventListener('click', resumeGame);
         doorIAction.addEventListener('click', () => {
             if (!isPaused && !isTransitioning && !window.isCinematic && !doorIInterior?.riding) attemptInteraction();
@@ -2942,10 +2946,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 });
 
                 // Configuración de Repetición (Grid/Strip)
-                // 1. Run (Right): 8x2 Grid (1011x371)
+                // Both directional run atlases use an 8×2 grid of 192 px cells.
                 this.runningTexture.repeat.set(0.125, 0.5);
-                // 2. Run (Left): 8x2 Grid (1006x364)
                 this.runningBackTexture.repeat.set(0.125, 0.5);
+                this.runDistance = 0;
 
                 // 5. Jump (Right): 3x2 Grid (664x1014)
                 this.jumpTexture.repeat.set(1/3, 0.5);
@@ -3823,6 +3827,22 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     return;
                 }
 
+                if (this.currentState === 'running') {
+                    const left = this.isFacingLeft;
+                    const texture = left ? this.runningBackTexture : this.runningTexture;
+                    const cycle = left ? JOZIEL_RUN_CYCLE.left : JOZIEL_RUN_CYCLE.right;
+                    if (previousState !== 'running') this.runDistance = 0;
+                    this.runDistance = (this.runDistance + Math.abs(this.mesh.position.x - oldX))
+                        % (cycle.length * RUN_DISTANCE_PER_FRAME);
+                    const [frame, correction] = cycle[Math.floor(this.runDistance / RUN_DISTANCE_PER_FRAME)];
+                    this.currentFrame = frame;
+                    const column = Math.max(0, Math.min(7, frame % 8 + correction / 192));
+                    texture.offset.set(column / 8, (1 - Math.floor(frame / 8)) / 2);
+                    this.mesh.material = this.standardMaterial;
+                    this.standardMaterial.map = texture;
+                    return;
+                }
+
                 const currentAnimSpeed = this.currentState === 'jumping' || this.currentState === 'landing' ? 70
                     : this.currentState === 'shooting' ? 55 : animationSpeed;
 
@@ -3843,16 +3863,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 let finished = false;
 
                 switch (this.currentState) {
-                    case 'running': {
-                        texture = left ? this.runningBackTexture : this.runningTexture;
-                        cols = 8;
-                        rows = 2;
-                        const first = left ? 4 : 2;
-                        const last = left ? 10 : 8;
-                        this.currentFrame = this.currentFrame < first || this.currentFrame >= last
-                            ? first : this.currentFrame + 1;
-                        break;
-                    }
                     case 'jumping':
                     case 'landing': {
                         texture = left ? this.jumpBackTexture : this.jumpTexture;
