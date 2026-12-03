@@ -279,6 +279,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
         }
 
+        function fadeAudio(name, seconds) {
+            const source = audioSources[name];
+            if (!source) return;
+            const gain = gainNodes[name].gain;
+            const now = audioContext.currentTime;
+            gain.cancelScheduledValues(now);
+            gain.setValueAtTime(gain.value, now);
+            gain.linearRampToValueAtTime(0, now + seconds);
+            source.stop(now + seconds);
+            delete audioSources[name];
+            delete gainNodes[name];
+        }
+
         function setAudioVolume(name, volume) {
             if (gainNodes[name]) gainNodes[name].gain.value = volume;
         }
@@ -753,8 +766,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     if (started) {
                         doorIAction.hidden = true;
                         interactPromptMesh.visible = false;
-                        resetJoystick();
-                        isAttackButtonPressed = false;
+                        clearHeldControls();
                         playAudio('door_i_lift_chain', false, 1, .72);
                     }
                 } else {
@@ -2012,7 +2024,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             isTransitioning = true;
             doorIAction.hidden = true;
             if (interactPromptMesh) interactPromptMesh.visible = false;
-            resetJoystick();
+            clearHeldControls();
             const localDoor = Boolean(modularLayout() && modularLayout(destinationId));
             transitionOverlay.classList.toggle('door-i-crossing', localDoor);
             loadingText.textContent = translations[currentLanguage].loading;
@@ -2044,6 +2056,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['fireball_cast', 'assets/audio/characters/joziel/fireball_cast.mp3'],
             ['fireball_impact', 'assets/audio/characters/joziel/fireball_impact.mp3'],
             ['charge', 'assets/audio/characters/joziel/charge.mp3'],
+            ['charge_voice_rise', 'assets/audio/characters/joziel/charge-voice-rise.ogg'],
+            ['charge_voice_sustain', 'assets/audio/characters/joziel/charge-voice-sustain.ogg'],
+            ['charge_voice_release', 'assets/audio/characters/joziel/charge-voice-release.ogg'],
             ['melee_impact', 'assets/audio/characters/joziel/melee_impact.ogg'],
             ['hurt', 'assets/audio/characters/joziel/hurt.mp3'],
             ['attack_voice', 'assets/audio/characters/joziel/attack_voice.mp3'],
@@ -2516,6 +2531,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             keysHeld.clear();
             chargePointer = null;
             handleAttackPressEnd();
+            player?.interruptCharge();
             resetJoystick();
         }
         window.addEventListener('blur', clearHeldControls);
@@ -2941,6 +2957,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.airFlipTime = null;
                 this.pendingKnockdown = null;
                 this.chargeTime = 0;
+                this.nextChargeVoiceAt = 0;
+                this.strongChargeVoice = true;
                 this.chargePose = 0;
                 this.chargeExitFrom = 0;
                 this.chargeAura = 0;
@@ -3246,15 +3264,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.checkHealthStatus();
                 if (this.health <= 0) {
                     this.health = 0;
-                    stopAudio('charge');
                     triggerDeathSequence();
                 }
             }
 
             setAction(name, onContact) {
-                this.chargingState = 'none';
-                this.isAbsorbing = false;
-                stopAudio('charge');
+                this.interruptCharge();
                 this.currentState = name;
                 this.action = { name, time: 0, frame: -1, onContact };
             }
@@ -3277,6 +3292,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
 
             cancelAction() {
+                this.interruptCharge();
                 this.action = null;
                 this.slideEffects.reset();
                 this.combatEffects.reset();
@@ -3388,27 +3404,52 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
-            updateCharge(deltaTime, held) {
+            interruptCharge() {
+                this.chargingState = 'none';
+                this.isAbsorbing = false;
+                fadeAudio('charge', .12);
+                fadeAudio('charge_voice_rise', .10);
+                fadeAudio('charge_voice_sustain', .10);
+                fadeAudio('charge_voice_release', .10);
+            }
+
+            updateCharge(deltaTime, held, canFinish) {
                 if (held) {
                     if (this.chargingState === 'none' || this.chargingState === 'end') {
                         this.chargingState = 'start';
                         this.chargeTime = 0;
+                        this.nextChargeVoiceAt = 2.95;
+                        this.strongChargeVoice = true;
+                        fadeAudio('charge_voice_release', .13);
                         playAudio('charge', true, .96, .82);
+                        playAudio('charge_voice_rise', false, 1, .85);
                         vibrateGamepad(100, .55, .55);
                     }
                     this.chargeTime += deltaTime;
                     this.chargePose = chargeFrame(this.chargeTime);
                     if (this.chargePose === CHARGE_POSE) this.chargingState = 'loop';
+                    if (this.chargeTime >= this.nextChargeVoiceAt) {
+                        playAudio(this.strongChargeVoice ? 'charge_voice_sustain' : 'charge_voice_rise',
+                            false, 1, this.strongChargeVoice ? .76 : .72);
+                        this.nextChargeVoiceAt = this.chargeTime + (this.strongChargeVoice ? 2.8 : 3.4);
+                        this.strongChargeVoice = !this.strongChargeVoice;
+                    }
                     this.power = Math.min(this.maxPower, this.power + 10 * deltaTime);
                     this.powerBarFill.style.width = `${this.power / this.maxPower * 100}%`;
                     return true;
                 }
                 if (this.chargingState === 'none') return false;
                 if (this.chargingState !== 'end') {
+                    const voiceLevel = Math.min(1, this.chargeTime / .7);
                     this.chargingState = 'end';
                     this.chargeExitFrom = this.chargePose;
                     this.chargeTime = 0;
-                    stopAudio('charge');
+                    fadeAudio('charge', .16);
+                    fadeAudio('charge_voice_rise', .15);
+                    fadeAudio('charge_voice_sustain', .15);
+                    if (canFinish && voiceLevel >= .32) {
+                        playAudio('charge_voice_release', false, 1, .80 * voiceLevel);
+                    }
                 }
                 this.chargeTime += deltaTime;
                 this.chargePose = chargeFrame(this.chargeTime, this.chargeExitFrom);
@@ -3421,6 +3462,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (!this.abilities.energy || doorIInterior?.riding || isTransitioning || this.action || this.health <= 0) return;
                 const powerCost = this.maxPower * 0.05;
                 if (this.power < powerCost || this.shootCooldown > 0) return;
+                this.interruptCharge();
                 this.power -= powerCost;
                 this.powerBarFill.style.width = `${(this.power / this.maxPower) * 100}%`;
                 vibrateGamepad(50, 0.5, 0.5);
@@ -3555,17 +3597,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         this.isJumping = true;
                         this.isGrounded = false;
                         this.velocity.y = this.jumpPower * (second ? .78 : 1);
-                        this.chargingState = 'none';
+                        this.interruptCharge();
                         this.currentState = 'jumping';
                         this.currentFrame = -1;
-                        stopAudio('charge');
                         playAudio('jump', false, second ? 1.14 : 1, .5, .1);
                         vibrateGamepad(100, .5, .5);
                     }
 
                     const canCharge = this.isGrounded && !isMoving && !jumpHeld && !down && !this.lowClearance
                         && this.currentState !== 'shooting';
-                    const chargeActive = this.updateCharge(deltaTime, canCharge && controls.attackHeld && this.abilities.energy);
+                    const chargeAllowed = canCharge && this.abilities.energy;
+                    const chargeActive = this.updateCharge(deltaTime, chargeAllowed && controls.attackHeld, chargeAllowed);
                     if (this.currentState !== 'shooting') {
                         if (canCharge && chargeActive) {
                             this.velocity.x = 0;
