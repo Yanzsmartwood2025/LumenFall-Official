@@ -292,6 +292,18 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             delete gainNodes[name];
         }
 
+        const lastFragmentCue = new Map();
+        const fragmentArrivalPitch = { health: .94, power: 1.05, soul: .88 };
+
+        function playFragmentCue(name, type) {
+            const now = audioContext.currentTime;
+            if (now - (lastFragmentCue.get(name) ?? -Infinity) < .085) return;
+            lastFragmentCue.set(name, now);
+            fadeAudio(name, .05);
+            const pitch = name === 'fragment_arrival' ? fragmentArrivalPitch[type] ?? 1 : 1;
+            playAudio(name, false, pitch, name === 'fragment_arrival' ? .58 : .78);
+        }
+
         function setAudioVolume(name, volume) {
             if (gainNodes[name]) gainNodes[name].gain.value = volume;
         }
@@ -2059,6 +2071,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['charge_voice_rise', 'assets/audio/characters/joziel/charge-voice-rise.ogg'],
             ['charge_voice_sustain', 'assets/audio/characters/joziel/charge-voice-sustain.ogg'],
             ['charge_voice_release', 'assets/audio/characters/joziel/charge-voice-release.ogg'],
+            ['fragment_travel', 'assets/audio/sfx/fragment-travel.ogg'],
+            ['fragment_arrival', 'assets/audio/sfx/fragment-arrival.ogg'],
             ['melee_impact', 'assets/audio/characters/joziel/melee_impact.ogg'],
             ['hurt', 'assets/audio/characters/joziel/hurt.mp3'],
             ['attack_voice', 'assets/audio/characters/joziel/attack_voice.mp3'],
@@ -3421,7 +3435,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         this.nextChargeVoiceAt = 2.95;
                         this.strongChargeVoice = true;
                         fadeAudio('charge_voice_release', .13);
-                        playAudio('charge', true, .96, .82);
+                        // The original energy loop is mastered low compared with the voices.
+                        playAudio('charge', true, .96, 6.8);
                         playAudio('charge_voice_rise', false, 1, .85);
                         vibrateGamepad(100, .55, .55);
                     }
@@ -3881,6 +3896,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.type = type;
                 this.life = 0;
                 this.duration = 0.8; // Time to reach target
+                playFragmentCue('fragment_travel', type);
 
                 // Determine Target
                 if (type === 'health') {
@@ -4082,6 +4098,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             applyEffect() {
                 if (!player) return;
+                playFragmentCue('fragment_arrival', this.type);
                 if (this.type === 'health') player.restoreHealth(10);
                 else if (this.type === 'power') player.restorePower(15);
                 else if (this.type === 'soul') player.addSouls(10);
