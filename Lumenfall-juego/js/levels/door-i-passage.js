@@ -1,5 +1,8 @@
+import { buildDoorMasonry } from './door-i-doorframe.js';
 import { DOOR_I_ROUTE } from './door-i-map.js';
 import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
+
+export const DOOR_I_FIXTURE_X = { lever: 78.75, wood: DOOR_I_ROUTE.woodDoorX, iron: 75.8 };
 
 export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodDoorMap, ironDoorMap, fixtures }) {
     const group = new THREE.Group();
@@ -17,25 +20,25 @@ export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodDoorMa
 
     function doorway(name, x, z, width, height, material) {
         const y = groundAt(x) - FOOT_OFFSET;
-        box(width + .95, height + .65, .26, x, y + height / 2, z - .57, recess);
-        for (const side of [-1, 1]) {
-            box(.53, height + .67, 1.04, x + side * (width / 2 + .17), y + (height + .67) / 2, z - .18, stone);
-        }
-        box(width + .90, .57, 1.06, x, y + height + .27, z - .19, stone);
+        buildDoorMasonry(THREE, group, own, {
+            x,y,z,width,height,stone,recess,
+            sideWidth: name === 'door-i-oak-door' ? 2.65 : 1.25,
+            topHeight: name === 'door-i-oak-door' ? 4.2 : 2.3
+        });
         const hinge = new THREE.Group();
         hinge.name = name;
-        hinge.position.set(x - width / 2, y, z + .105);
+        hinge.position.set(x - width / 2, y, z + .04);
         group.add(hinge);
         box(width, height, .24, width / 2, height / 2, 0, material, hinge);
         return hinge;
     }
 
-    const doorX = DOOR_I_ROUTE.woodDoorX;
+    const doorX = DOOR_I_FIXTURE_X.wood;
     const woodDoor = doorway('door-i-oak-door', doorX, laneZ - 1.10, 3.08, 4.55, oak);
-    const ironX = 75.8;
+    const ironX = DOOR_I_FIXTURE_X.iron;
     doorway('door-i-iron-door', ironX, laneZ - 1.55, 2.22, 3.64, iron);
 
-    const leverX = 78.75;
+    const leverX = DOOR_I_FIXTURE_X.lever;
     const leverY = groundAt(leverX) - FOOT_OFFSET;
     const leverZ = laneZ - 1.56;
     box(.78, 1.65, .64, leverX, leverY + .82, leverZ, stone);
@@ -54,13 +57,13 @@ export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodDoorMa
             const here = (x, reach) => Math.abs(x - position.x) < reach
                 && Math.abs(groundAt(x) - position.y) < 1.6;
             if (!fixtures.lever && here(leverX, 1.8)) return 'lever';
-            if (!fixtures.doorOpen && here(doorX, 2.65)) return 'wood';
+            if (here(doorX, 2.65)) return 'wood';
             if (here(ironX, 1.65)) return 'iron';
             return null;
         },
         update(dt) {
             const blend = 1 - Math.exp(-10 * dt);
-            const target = fixtures.doorOpen ? -1.46 : 0;
+            const target = fixtures.doorOpen ? 1.26 : 0;
             woodDoor.rotation.y += (target - woodDoor.rotation.y) * blend;
             handle.rotation.z = fixtures.lever ? -1.06 : .39;
             indicator.material = fixtures.lever ? unlatched : locked;

@@ -44,3 +44,8 @@ Yoshio Sakamoto explicó que el equipo organizó caminos que empujaban al jugado
 
 - [Entrevista a los desarrolladores publicada por Nintendo](https://www.nintendo.com/es-es/Noticias/2017/septiembre/Entrevista-con-desarrolladores-de-juegos-para-Nintendo-Classic-Mini-SNES-Parte-3-Super-Metroid-1285309.html)
 - [Entrevista a Yoshio Sakamoto sobre el diseño y la producción](https://www.gamesradar.com/making-of-super-metroid/)
+
+## Audio del ascensor
+
+- Cadenas en movimiento a partir de [Chains Dragging de craigsmith](https://freesound.org/people/craigsmith/sounds/486285/), grabación de archivo CC0 recortada y procesada.
+- Asentamiento al final del recorrido a partir de [Metal Chain Crash de wordwiz1](https://freesound.org/people/wordwiz1/sounds/849963/), grabación CC0 recortada y procesada.

@@ -96,9 +96,9 @@ export const DOOR_I=Object.freeze({
 });
 export function heightOn(s,x){const t=Math.max(0,Math.min(1,(x-s.x0)/(s.x1-s.x0)));return s.y0+(s.y1-s.y0)*t;}
 export function solidColumns(layout=DOOR_I){
- const treads=[...layout.ground,...layout.upper].flatMap(s=>Array.from({length:s.steps||1},(_,i)=>{const n=s.steps||1,a=s.x0+(s.x1-s.x0)*i/n,b=s.x0+(s.x1-s.x0)*(i+1)/n;return {x0:a,x1:b,y:heightOn(s,(a+b)/2),id:s.id};}));
+ const treads=[...layout.ground,...layout.upper].flatMap(s=>Array.from({length:s.steps||1},(_,i)=>{const n=s.steps||1,a=s.x0+(s.x1-s.x0)*i/n,b=s.x0+(s.x1-s.x0)*(i+1)/n;return {x0:a,x1:b,y:heightOn(s,(a+b)/2),id:s.id,baseY:s.baseY};}));
  const edges=[...new Set(treads.flatMap(s=>[s.x0,s.x1]))].sort((a,b)=>a-b);
- return edges.slice(0,-1).map((a,i)=>{const b=edges[i+1],x=(a+b)/2;const hits=treads.filter(t=>x>=t.x0&&x<t.x1).sort((a,b)=>b.y-a.y);return hits.length?{x0:a,x1:b,y:hits[0].y,id:hits[0].id}:null;}).filter(Boolean);
+ return edges.slice(0,-1).map((a,i)=>{const b=edges[i+1],x=(a+b)/2;const hits=treads.filter(t=>x>=t.x0&&x<t.x1).sort((a,b)=>b.y-a.y);return hits.length?{x0:a,x1:b,y:hits[0].y,id:hits[0].id,baseY:hits[0].baseY}:null;}).filter(Boolean);
 }
 const columnsByLayout = new WeakMap();
 function columnsFor(layout) {
@@ -153,7 +153,7 @@ export function traceDoorITerrain(x, y, endX, endY, radius = 0, layout = DOOR_I)
   for (const column of columnsFor(layout)) {
     const minX = column.x0 - radius;
     const maxX = column.x1 + radius;
-    const minY = (['wooden-bridge', 'lift-deck'].includes(column.id) ? column.y - FOOT_OFFSET - .35 : FOUNDATION_Y) - radius;
+    const minY = (['wooden-bridge', 'lift-deck'].includes(column.id) ? column.y - FOOT_OFFSET - .35 : column.baseY ?? FOUNDATION_Y) - radius;
     const maxY = column.y - FOOT_OFFSET + radius;
     if (Math.min(x, endX) > maxX || Math.max(x, endX) < minX
       || Math.min(y, endY) > maxY || Math.max(y, endY) < minY) continue;
@@ -199,7 +199,7 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
     }
   }
 
-  function rockColumn(x0,x1,topY,raised,index){
+  function rockColumn(x0,x1,topY,raised,index,baseY=foundation){
     const width=x1-x0;
     const lip=front-.02+Math.sin(index*2.4)*.14;
     const zInset=raised?.53:.34;
@@ -244,7 +244,7 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
     ]);
     const core=profile.map(([x,y,z],i)=>[
       x+(width/2+x0-x)*(raised?.19:.07),
-      foundation,
+      baseY,
       z+(i<=9 ? -zInset-(i%3)*.09 : .08)
     ]);
     for(let i=0;i<profile.length;i++){
@@ -265,7 +265,7 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
     for(let slice=0;slice<count;slice++){
       const x0=column.x0+width*slice/count;
       const x1=column.x0+width*(slice+1)/count;
-      rockColumn(x0,x1,column.y-FOOT_OFFSET,upperIds.has(column.id),index+slice);
+      rockColumn(x0,x1,column.y-FOOT_OFFSET,upperIds.has(column.id),index+slice,column.baseY);
     }
     spans.push({x0:column.x0,x1:column.x1,starts,ends:batches.map(batch=>batch.p.length/3)});
   });

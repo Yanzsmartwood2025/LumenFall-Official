@@ -90,7 +90,7 @@
         <div id="dialogue-box"></div>
     </div>
 
-    <button id="game-options" type="button" hidden>Opciones</button>
+    <button id="game-options" type="button" aria-label="Opciones" hidden><span aria-hidden="true">⚙︎</span></button>
     <dialog id="door-i-map" aria-labelledby="door-i-map-title">
         <h2 id="door-i-map-title">Mapa antiguo</h2>
         <ol class="door-i-map-route">
@@ -111,23 +111,23 @@
                 <fieldset>
                     <legend data-translate-key="controlsLabel">Controles</legend>
                     <div class="setting-row">
-                        <label for="pause-language-select" data-translate-key="languageLabel">Idioma</label>
-                        <select id="pause-language-select">
-                            <option value="es">Español</option>
-                            <option value="en">English</option>
-                        </select>
+                        <span id="pause-language-label" data-translate-key="languageLabel">Idioma</span>
+                        <div id="pause-language-select" class="setting-choices" role="group" aria-labelledby="pause-language-label">
+                            <button type="button" data-value="es" aria-label="Español" aria-pressed="true">ES</button>
+                            <button type="button" data-value="en" aria-label="English" aria-pressed="false">EN</button>
+                        </div>
                     </div>
                     <div class="setting-row">
                         <span data-translate-key="controlLabel">Entrada</span>
                         <button id="gamepad-toggle" type="button">Táctil</button>
                     </div>
                     <div class="setting-row">
-                        <label for="vibration-toggle" data-translate-key="vibrationLabel">Vibración</label>
-                        <select id="vibration-toggle">
-                            <option value="0" data-translate-key="vibrationOff">Apagada</option>
-                            <option value="1" data-translate-key="vibrationSoft">Suave</option>
-                            <option value="2" data-translate-key="vibrationStrong">Fuerte</option>
-                        </select>
+                        <span id="pause-vibration-label" data-translate-key="vibrationLabel">Vibración</span>
+                        <div id="vibration-toggle" class="setting-choices" role="group" aria-labelledby="pause-vibration-label">
+                            <button type="button" data-value="0" data-translate-key="vibrationOff" aria-pressed="false">Apagada</button>
+                            <button type="button" data-value="1" data-translate-key="vibrationSoft" aria-pressed="true">Suave</button>
+                            <button type="button" data-value="2" data-translate-key="vibrationStrong" aria-pressed="false">Fuerte</button>
+                        </div>
                     </div>
                     <button id="vibration-test" type="button" data-translate-key="vibrationTest">Probar vibración</button>
                     <p id="vibration-status" role="status"></p>

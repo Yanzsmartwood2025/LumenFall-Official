@@ -1,3 +1,4 @@
+import { buildWalkingRats } from './door-i-rats.js';
 import { buildDoorIRavine } from './door-i-ravine.js';
 import { buildDoorIForeground } from './door-i-foreground.js';
 import { buildDoorIStorm } from './door-i-storm.js';
@@ -361,6 +362,9 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
         return light;
     });
     const flameStates = new Float32Array(flames.length);
+    const rats = buildWalkingRats(THREE, group, own, loader, {
+        laneZ, routes: [[-26.1,-21.9],[-14.5,-8.9],[1.6,5.1],[24.1,29.1]]
+    });
     let time = 0;
     scene.add(group);
 
@@ -375,6 +379,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
             const visible = (x, radius, range = mainRange) => Math.abs(x - cameraX) <= range + radius;
             stormLight.value = storm.update(dt, view);
             foreground.update(time, view);
+            rats.update(time, view);
             ravine.update(dt, view, stormLight.value);
             const rockRange = view.halfWidth(laneZ - 4) + 2;
             for (const batch of instanceWindows) {

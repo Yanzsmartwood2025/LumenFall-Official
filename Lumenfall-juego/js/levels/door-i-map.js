@@ -40,7 +40,7 @@ export function createDoorIMap({ pause, menu, language, location, passageOpen, v
 
     function refresh() {
         const copy = labels[language()] || labels.es;
-        options.textContent = copy.options;
+        options.setAttribute('aria-label', copy.options);
         button.textContent = copy.map;
         button.disabled = !acquired;
         close.textContent = copy.close;

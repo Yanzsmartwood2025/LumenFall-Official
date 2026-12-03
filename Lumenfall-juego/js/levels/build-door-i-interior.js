@@ -1,3 +1,5 @@
+import { buildWalkingRats } from './door-i-rats.js';
+import { buildDoorMasonry } from './door-i-doorframe.js';
 import { createDoorIWaterMaterial } from './door-i-water.js';
 import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
 
@@ -53,6 +55,7 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     }
 
     const doorMaterials = new Map();
+    const recess = own(new THREE.MeshBasicMaterial({ color: 0x10161c }));
     for (const door of layout.doors) {
         const y = floorY(door.x, door.dock);
         const rootZ = laneZ - 1.45;
@@ -69,9 +72,10 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
             frame.visible = door.dock === dock;
         }
         root.add(frame);
-        box(door.x,y + 2.02,rootZ,2.7,4.04,.36,doorMaterials.get(door.material),frame);
-        for (const sign of [-1,1]) box(door.x+sign*1.58,y+2.14,rootZ-.03,.43,4.3,.75,stone,frame);
-        box(door.x,y+4.36,rootZ-.06,3.57,.48,.75,stone,frame);
+        buildDoorMasonry(THREE, frame, own, {
+            x: door.x,y,z: rootZ,width: 2.7,height: 4.04,stone,recess
+        });
+        box(door.x,y+2.02,rootZ-.04,2.69,3.96,.23,doorMaterials.get(door.material),frame);
         fixtures.push({ ...door, type: 'door', y: y + FOOT_OFFSET });
     }
 
@@ -98,6 +102,7 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
 
     let liftPlatform;
     let chains;
+    const gears = [];
     const linkSpacing = .282;
     const chainTop = 24.3;
     function trimChains() {
@@ -156,6 +161,49 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
         }
         trimChains();
         root.add(chains);
+
+        // Riveted, toothed wheels sit beside the chain runs at both stops.
+        const wheel = new THREE.Shape();
+        const teeth = 12;
+        const profile = [.57,.83,.83,.57];
+        for (let i=0; i<teeth*profile.length; i++) {
+            const angle = i/(teeth*profile.length)*Math.PI*2;
+            const radius = profile[i%profile.length];
+            const px = Math.cos(angle)*radius;
+            const py = Math.sin(angle)*radius;
+            if (i===0) wheel.moveTo(px,py);
+            else wheel.lineTo(px,py);
+        }
+        wheel.closePath();
+        const wheelGeometry = own(new THREE.ExtrudeGeometry(wheel,{
+            depth: .15, bevelEnabled: true, bevelSize: .026, bevelThickness: .026, bevelSegments: 1
+        }));
+        const hubGeometry = own(new THREE.CylinderGeometry(.17,.22,.27,12));
+        hubGeometry.rotateX(Math.PI/2);
+        const rivetGeometry = own(new THREE.SphereGeometry(.061,5,4));
+        for (const height of [floorY(x)+4.48,floorY(x,'lower')+3.48]) {
+            for (const sign of [-1,1]) {
+                const cx = x+sign*(half+.42);
+                box(cx,height,laneZ-2.69,1.65,.24,.31,iron);
+                const hub = new THREE.Group();
+                hub.name = 'door-i-lift-gear';
+                hub.position.set(cx,height,laneZ-2.45);
+                root.add(hub);
+                hub.add(new THREE.Mesh(wheelGeometry,rust));
+                const axle = new THREE.Mesh(hubGeometry,iron);
+                axle.position.z=.17;
+                hub.add(axle);
+                for (let i=0; i<4; i++) {
+                    const angle=i*Math.PI/2;
+                    const rivet = new THREE.Mesh(rivetGeometry,iron);
+                    rivet.position.set(Math.cos(angle)*.34,Math.sin(angle)*.34,.19);
+                    hub.add(rivet);
+                }
+                hub.rotation.z = sign*liftPlatform.position.y/.72;
+                gears.push({ hub, sign });
+            }
+        }
+
     }
     if (layout.art === 'laboratory') {
         for (const x of [-4,4.5]) {
@@ -180,6 +228,10 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
         root.add(cisternDeck);
     }
 
+    const rats = layout.art === 'vestibule' || layout.art === 'laboratory'
+        ? buildWalkingRats(THREE, root, own, loader, {
+            laneZ, layout: layout.terrain, routes: [[-7.9,-3.1],[4.1,7.5]]
+        }) : null;
     let time = 0;
     let elapsed = 0;
     let ride = null;
@@ -193,7 +245,7 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
             if (ride) return null;
             if (liftPlatform && Math.abs(layout.lift.x-position.x) < 2.25
                 && Math.abs(groundAt(layout.lift.x,terrainAt(dock))-position.y) < 1.1) {
-                return { type: 'lift', direction: dock === 'upper' ? 'down' : 'up' };
+                return { type: 'lift', direction: dock === 'upper' ? 'down' : 'up', x: layout.lift.x, y: liftPlatform.position.y + FOOT_OFFSET };
             }
             return fixtures.find(f => (!f.dock || f.dock === dock)
                 && Math.abs(f.x-position.x) < 2.05 && Math.abs(f.y-position.y) < 1.45);
@@ -213,6 +265,7 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
         },
         update(dt, view) {
             time += dt;
+            rats?.update(time,view);
             let nearest = null;
             for (const flame of flames) {
                 const distance = Math.hypot(flame.position.x-view.x, (flame.position.y-view.y+3)*.75);
@@ -243,6 +296,7 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
                 const movement = t*t*(3-2*t);
                 const y = ride.from+(ride.to-ride.from)*movement;
                 liftPlatform.position.y = y;
+                for (const {hub,sign} of gears) hub.rotation.z = sign*y/.72;
                 chains.position.y = ((y-ride.from)% linkSpacing) * Math.sin(Math.PI*t);
                 ride.player.mesh.position.y = y+FOOT_OFFSET;
                 if (t === 1) {

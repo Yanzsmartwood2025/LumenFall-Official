@@ -1,3 +1,4 @@
+import { DOOR_I_FIXTURE_X } from './levels/door-i-passage.js';
 // --- src/game.js (Lógica Principal) ---
 import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, traceDoorITerrain, buildTerrain } from './levels/modular-terrain.js';
 import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
@@ -723,6 +724,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     });
                     if (started) {
                         doorIAction.hidden = true;
+                        interactPromptMesh.visible = false;
                         resetJoystick();
                         isAttackButtonPressed = false;
                         playAudio('door_i_lift_chain', false, 1, .72);
@@ -742,6 +744,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 } else if (action === 'wood' && doorIFixtures.lever) {
                     doorIFixtures.doorOpen = true;
                     playAudio('puerta');
+                    triggerTransition('door_i_shaft', -7.25);
                 } else if (action === 'wood' || action === 'iron') {
                     showDialogue(action === 'wood' ? 'woodLocked' : 'metalLocked', 2400);
                 }
@@ -780,6 +783,41 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         // --- 3D INTERACTION PROMPT ---
         let interactPromptMesh;
+        const promptAnchor = new THREE.Vector3();
+        const promptScreen = new THREE.Vector3();
+
+        function updateInteractionFlame(dt, local) {
+            if (!interactPromptMesh) return;
+            const item = interactableObject;
+            const visible = Boolean(item && (item.type !== 'gate' || isGateUnlocked(item.object)));
+            interactPromptMesh.visible = visible;
+            doorIAction.hidden = !local;
+            if (!visible) return;
+            if (!local) {
+                const { x,y,z } = item.object.mesh.position;
+                promptAnchor.set(x,y+(item.type === 'gate' ? 6.5 : 5.5),z+2);
+            }
+            interactPromptMesh.position.copy(promptAnchor);
+            interactPromptMesh.scale.setScalar(local ? (local.locked ? .5 : .70) : 1);
+            interactPromptMesh.material.opacity = local?.locked ? .55 : 1;
+            const animation = interactPromptMesh.userData;
+            animation.frameTimer += dt;
+            if (animation.frameTimer > .05) {
+                animation.frameTimer -= .05;
+                animation.currentFrame = (animation.currentFrame + 1) % 16;
+                interactPromptMesh.material.map.offset.set(
+                    (animation.currentFrame % 8) / 8, animation.currentFrame < 8 ? .5 : 0
+                );
+            }
+            if (local) {
+                camera.updateMatrixWorld();
+                promptScreen.copy(promptAnchor).project(camera);
+                doorIAction.hidden = Math.abs(promptScreen.x) > 1 || Math.abs(promptScreen.y) > 1;
+                doorIAction.style.left = `${(promptScreen.x + 1) * 50}%`;
+                doorIAction.style.top = `${(1 - promptScreen.y) * 50}%`;
+                doorIAction.setAttribute('aria-label', translations[currentLanguage][local.label]);
+            }
+        }
 
         function createInteractionPrompt() {
             // Use blue fire texture
@@ -1698,70 +1736,28 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 const fixture = doorIAtmosphere?.actionAt(player.mesh.position);
                 const moduleDoor = doorIInterior?.actionAt(player.mesh.position);
-                const shaftEntrance = currentLevelId === 'room_1' && doorIFixtures.doorOpen
-                    && Math.abs(player.mesh.position.x-DOOR_I_ROUTE.woodDoorX) < 2.6
-                    && Math.abs(player.mesh.position.y-groundAt(DOOR_I_ROUTE.woodDoorX)) < 1.6;
-                doorIAction.hidden = !fixture && !moduleDoor && !shaftEntrance;
+                let localPrompt = null;
                 if (fixture) {
-                    const actionKey = fixture === 'lever' ? 'leverAction' : fixture === 'iron' ? 'inspectAction' : 'doorAction';
-                    doorIAction.textContent = translations[currentLanguage][actionKey];
+                    const x = DOOR_I_FIXTURE_X[fixture];
+                    const locked = fixture === 'iron' || (fixture === 'wood' && !doorIFixtures.lever);
+                    const label = fixture === 'lever' ? 'leverAction'
+                        : locked ? 'inspectAction' : doorIFixtures.doorOpen ? 'shaftAction' : 'doorAction';
+                    promptAnchor.set(x,groundAt(x)+(fixture === 'lever' ? 1.8 : 2.82),GAMEPLAY_LANE_Z+.05);
                     isNearInteractable = true;
                     interactableObject = { type: 'door-i-fixture' };
+                    localPrompt = { label, locked };
                 }
-
-                if (moduleDoor || shaftEntrance) {
-                    const entrance = { type: 'door', to: 'door_i_shaft', spawn: -7.25 };
-                    const connection = moduleDoor || entrance;
-                    const actionKey = connection.type === 'lift'
-                        ? (connection.direction === 'up' ? 'ascendAction' : 'descendAction')
-                        : (shaftEntrance ? 'shaftAction' : 'crossAction');
-                    doorIAction.textContent = translations[currentLanguage][actionKey];
+                if (moduleDoor) {
+                    const lift = moduleDoor.type === 'lift';
+                    const label = lift
+                        ? (moduleDoor.direction === 'up' ? 'ascendAction' : 'descendAction') : 'crossAction';
+                    promptAnchor.set(moduleDoor.x+(lift ? 1.43 : 0),moduleDoor.y+(lift ? 1.1 : 2.66),GAMEPLAY_LANE_Z+.07);
                     isNearInteractable = true;
-                    interactableObject = { type: 'door-i-module', fixture: connection };
+                    interactableObject = { type: 'door-i-module', fixture: moduleDoor };
+                    localPrompt = { label };
                 }
-
-                if (isNearInteractable) {
-                    // Update 3D Prompt Mesh
-                    if (interactPromptMesh) {
-                        let showPrompt = !interactableObject.type.startsWith('door-i-');
-
-                        // AJUSTE: La Flama SOLO debe aparecer si la puerta está DESBLOQUEADA.
-                        if (interactableObject.type === 'gate') {
-                            const gate = interactableObject.object;
-                            if (!isGateUnlocked(gate)) showPrompt = false;
-                        }
-
-                        interactPromptMesh.visible = showPrompt;
-
-                        if (showPrompt) {
-                            const targetPos = interactableObject.object.mesh.position.clone();
-                            // Adjust offset based on type
-                            const yOffset = (interactableObject.type === 'gate' ? 6.5 : 5.5);
-                            interactPromptMesh.position.set(targetPos.x, targetPos.y + yOffset, targetPos.z + 2.0); // Z pushed forward
-
-                            // Animate Prompt Texture (Flame)
-                            if (interactPromptMesh.userData) {
-                                 interactPromptMesh.userData.frameTimer += deltaTime;
-                                 if (interactPromptMesh.userData.frameTimer > 0.05) {
-                                      interactPromptMesh.userData.frameTimer = 0;
-                                      interactPromptMesh.userData.currentFrame = (interactPromptMesh.userData.currentFrame + 1) % 16;
-                                      const col = interactPromptMesh.userData.currentFrame % 8;
-                                      const row = Math.floor(interactPromptMesh.userData.currentFrame / 8);
-                                      if (interactPromptMesh.material.map) {
-                                          interactPromptMesh.material.map.offset.x = col / 8;
-                                          interactPromptMesh.material.map.offset.y = (1 - row) * 0.5;
-                                      }
-                                 }
-                            }
-                        }
-                    }
-
-                    if (interactPressed) {
-                        attemptInteraction();
-                    }
-                } else {
-                    if (interactPromptMesh) interactPromptMesh.visible = false;
-                }
+                updateInteractionFlame(deltaTime, localPrompt);
+                if (isNearInteractable && interactPressed) attemptInteraction();
 
                 const isMoving = Math.abs(joyVector.x) > 0.1;
                 if (isMoving && player.isGrounded) {
@@ -1937,7 +1933,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 ? lang.deactivateGamepad
                 : lang.activateGamepad;
 
-            vibrationSelect.value = String(gameSettings.vibration);
+            for (const button of vibrationSelect.children) {
+                button.setAttribute('aria-pressed', String(Number(button.dataset.value) === gameSettings.vibration));
+            }
             vibrationTest.disabled = gameSettings.vibration === 0;
             setVibrationStatus(gameSettings.vibration === 0 ? 'hapticOff'
                 : hapticsAvailable(isGamepadModeActive) ? 'hapticReady' : 'hapticUnavailable');
@@ -1948,7 +1946,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 });
             document.documentElement.lang = currentLanguage;
             if (languageSelect) languageSelect.value = currentLanguage;
-            pauseLanguageSelect.value = currentLanguage;
+            for (const button of pauseLanguageSelect.children) {
+                button.setAttribute('aria-pressed', String(button.dataset.value === currentLanguage));
+            }
 
             if (transitionOverlay.classList.contains('visible')) {
                 loadingText.textContent = lang.loading;
@@ -1958,6 +1958,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function showDialogue(dialogueKey, duration) {
             if (dialogueBox.classList.contains('visible')) return;
             const message = translations[currentLanguage][dialogueKey] || translations[currentLanguage].mysteryDoor;
+            dialogueBox.classList.toggle('door-i-note', ['woodLocked','metalLocked','leverUsed'].includes(dialogueKey));
             dialogueBox.textContent = message;
             dialogueBox.classList.add('visible');
             setTimeout(() => {
@@ -1969,6 +1970,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (isTransitioning) return;
             isTransitioning = true;
             doorIAction.hidden = true;
+            if (interactPromptMesh) interactPromptMesh.visible = false;
             resetJoystick();
             const localDoor = Boolean(modularLayout() && modularLayout(destinationId));
             transitionOverlay.classList.toggle('door-i-crossing', localDoor);
@@ -2194,8 +2196,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             animate();
         }
 
-        function handleLanguageChange(e) {
-            currentLanguage = e.target.value;
+        function setLanguage(language) {
+            currentLanguage = language;
             gameSettings.language = currentLanguage;
             saveGameSettings(gameSettings);
             updateUIText();
@@ -2237,8 +2239,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             setSfxMixVolume(gameSettings.effectsMuted ? 0 : gameSettings.effects);
         }
 
-        languageSelect?.addEventListener('change', handleLanguageChange);
-        pauseLanguageSelect.addEventListener('change', handleLanguageChange);
+        languageSelect?.addEventListener('change', e => setLanguage(e.target.value));
+        pauseLanguageSelect.addEventListener('click', e => {
+            const value = e.target.closest('button')?.dataset.value;
+            if (value) setLanguage(value);
+        });
         musicVolumeSlider.value = String(gameSettings.ambience);
         sfxVolumeSlider.value = String(gameSettings.effects);
 
@@ -2265,8 +2270,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (!isPaused && !isTransitioning && !window.isCinematic && !doorIInterior?.riding) attemptInteraction();
         });
         if (gamepadToggleButton) gamepadToggleButton.addEventListener('click', toggleGamepadMode);
-        vibrationSelect.addEventListener('change', () => {
-            gameSettings.vibration = Number(vibrationSelect.value);
+        vibrationSelect.addEventListener('click', e => {
+            const value = e.target.closest('button')?.dataset.value;
+            if (value === undefined) return;
+            gameSettings.vibration = Number(value);
             if (gameSettings.vibration === 0) stopHaptics();
             saveGameSettings(gameSettings);
             updateUIText();
@@ -3365,7 +3372,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
                 const modular=modularLayout();
                 if (currentLevelId === 'room_1') {
-                    const limit = doorIFixtures.doorOpen ? this.maxPlayerX : DOOR_I_ROUTE.woodDoorX - .85;
+                    const limit = DOOR_I_ROUTE.woodDoorX - .85;
                     if (this.mesh.position.x > limit) this.velocity.x = Math.min(0, this.velocity.x);
                     this.mesh.position.x = Math.max(this.minPlayerX, Math.min(limit, this.mesh.position.x));
                 }
