@@ -86,19 +86,6 @@ html, body {
             box-sizing: border-box;
         }
 
-        #joziel-halo {
-            position: absolute;
-            top: -5px;
-            left: -5px;
-            width: 90px;
-            height: 90px;
-            border-radius: 50%;
-            box-shadow: 0 0 15px #e0f7ff, inset 0 0 10px #ffffff;
-            transition: box-shadow 0.3s ease-out;
-            pointer-events: auto;
-            cursor: pointer;
-        }
-
         .stats-group {
             grid-area: stats;
             display: flex;
@@ -1041,21 +1028,33 @@ body.gate-unlock-cinematic::after {
 
 /* Ancient map and the in-game access to the existing pause screen. */
 #game-options {
-    position: fixed;
-    z-index: 10002;
-    top: max(9px, env(safe-area-inset-top));
-    left: 50%;
-    transform: translateX(-50%);
-    width: 42px;
-    height: 42px;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+}
+#game-options:focus-visible { outline: 2px solid #c4eaff; outline-offset: -3px; }
+.profile-options-icon {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
     border: 1px solid #7d694d;
     border-radius: 50%;
     background: radial-gradient(circle, #292922 8%, #12171a 65%);
     color: #ccb68d;
-    font: 500 1.35rem/1 Georgia, serif;
-    box-shadow: inset 0 0 0 2px #101318, 0 0 10px #000a;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
+    font: 500 .85rem/1 Georgia, serif;
+    box-shadow: inset 0 0 0 2px #101318, 0 0 6px #000a;
+    pointer-events: none;
 }
 body.gate-unlock-cinematic #game-options { visibility: hidden; }
 #door-i-map {

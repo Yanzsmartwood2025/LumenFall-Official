@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter&family=Creepster&family=Press+Start+2P&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=combat-feedback">
+    <link rel="stylesheet" href="css/style.css?v=portrait-options">
 
     <!-- PWA Configuration -->
     <link rel="manifest" href="manifest.json">
@@ -49,7 +49,9 @@
             <div class="player-info">
                 <div id="player-profile-container">
                     <img id="player-profile-image" src="assets/ui/hud/UI_HUD_Portrait_Player_Circle.png" alt="Energy Bar Profile">
-                    <div id="joziel-halo"></div>
+                    <button id="game-options" type="button" aria-label="Opciones" aria-controls="pause-menu" hidden>
+                        <span class="profile-options-icon" aria-hidden="true">⚙︎</span>
+                    </button>
                 </div>
                 <div class="stats-group">
                     <div id="energy-bar">
@@ -91,7 +93,6 @@
         <div id="dialogue-box"></div>
     </div>
 
-    <button id="game-options" type="button" aria-label="Opciones" hidden><span aria-hidden="true">⚙︎</span></button>
     <dialog id="door-i-map" aria-labelledby="door-i-map-title">
         <h2 id="door-i-map-title">Mapa antiguo</h2>
         <ol class="door-i-map-route">
@@ -211,7 +212,7 @@
         });
     </script>
 
-    <script type="module" src="js/game.js?v=puerta-i-20-modulos"></script>
+    <script type="module" src="js/game.js?v=portrait-options-run-cycle"></script>
 
     <div id="rotate-device-overlay">
         <div class="rotate-device-message" data-translate-key="rotateDevice">
