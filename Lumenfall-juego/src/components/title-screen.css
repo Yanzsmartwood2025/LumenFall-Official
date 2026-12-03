@@ -1,0 +1,101 @@
+.title-screen {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    overflow: hidden;
+    color: #fff;
+    background: #030509;
+    font-family: Georgia, serif;
+}
+.title-screen__card {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+}
+.title-screen__card img {
+    animation: title-reveal .65s ease-out both;
+}
+.title-screen__wordmark {
+    display: block;
+    width: min(85vw, 33rem, 94vh);
+    height: auto;
+    filter: drop-shadow(0 0 12px #c3955a40);
+}
+.title-screen__studio {
+    width: min(69vw, 29rem, 80vh);
+    filter: drop-shadow(0 0 9px #c8d8ef35);
+}
+.title-screen__flame, .title-screen__background {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #030509;
+}
+.title-screen__background {
+    z-index: -2;
+    object-fit: cover;
+    filter: brightness(var(--title-light, 1));
+}
+.title-screen__menu {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    height: 100%;
+    padding: max(2vh, env(safe-area-inset-top)) 1.1rem max(6vh, env(safe-area-inset-bottom));
+    background: linear-gradient(#010309cf, #01030905 37%, #01030905 66%, #010309e8);
+}
+.title-screen__menu h1 { margin: 0; }
+.title-screen__menu nav { display: flex; gap: clamp(1rem, 6vw, 3rem); }
+.title-screen button {
+    min-height: 44px;
+    padding: .5rem .85rem;
+    border: 0;
+    background: transparent;
+    color: #fff;
+}
+.title-screen__menu button, .title-screen__card button {
+    font-size: clamp(1.05rem, 4vmin, 1.45rem);
+    text-shadow: 0 2px 10px #000;
+}
+.title-screen button:hover { color: #efe3c8; }
+.title-screen button:focus-visible, .title-screen select:focus-visible, .title-screen input:focus-visible {
+    outline: 2px solid #aed9fa;
+    outline-offset: 3px;
+}
+.title-screen__settings, .title-screen__skip {
+    position: absolute;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(9px, env(safe-area-inset-bottom));
+}
+.title-screen__settings { font-size: 1.25rem; }
+.title-screen__skip { font: .8rem system-ui, sans-serif; text-shadow: 0 1px 4px #000; }
+.title-screen__dialog {
+    width: min(27rem, 90vw);
+    max-height: 85dvh;
+    margin: auto;
+    padding: clamp(.8rem, 3vw, 1.5rem);
+    border: 1px solid #4b6179;
+    border-radius: .4rem;
+    color: #fff;
+    background: #0b1119;
+    font: .95rem system-ui, sans-serif;
+}
+.title-screen__dialog::backdrop { background: #03060c9c; }
+.title-screen__dialog h2 { margin: 0 0 .8rem; font-size: 1.25rem; }
+.title-screen__fields { display: grid; gap: .5rem; }
+.title-screen__fields label { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.title-screen__fields select { color: #fff; background: #172332; padding: .35rem; border: 1px solid #4b6179; }
+.title-screen__fields input { width: min(45%, 10rem); accent-color: #a8d8fb; }
+.title-screen__dialog form { text-align: right; margin-top: .5rem; }
+.title-screen button:disabled { opacity: .45; }
+@keyframes title-reveal {
+    from { opacity: 0; transform: scale(.98); }
+    to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .title-screen__card img { animation: none; }
+}

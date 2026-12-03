@@ -1906,6 +1906,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             visited: visitedDoorIModules,
             location: () => player && doorIModuleAt(currentLevelId, player.mesh.position.x, doorIInterior?.dock)
         });
+        const brightnessSlider = document.getElementById('brightness-level');
         const musicVolumeSlider = document.getElementById('music-volume');
         const sfxVolumeSlider = document.getElementById('sfx-volume');
         const musicToggleButton = document.getElementById('music-toggle');
@@ -1942,6 +1943,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 resume: "Reanudar",
                 gamepadConnected: "Control Conectado",
                 audioControls: "Audio",
+                brightnessLabel: "Iluminación",
                 shoot: "Disparar", melee: "Golpear",
                 attack: "Recargar",
                 controlsLabel: "Controles", controlLabel: "Entrada",
@@ -1974,6 +1976,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 resume: "Resume",
                 gamepadConnected: "Gamepad Connected",
                 audioControls: "Audio",
+                brightnessLabel: "Brightness",
                 shoot: "Shoot", melee: "Strike",
                 attack: "Reload",
                 controlsLabel: "Controls", controlLabel: "Input",
@@ -2336,8 +2339,25 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             const value = e.target.closest('button')?.dataset.value;
             if (value) setLanguage(value);
         });
-        musicVolumeSlider.value = String(gameSettings.ambience);
-        sfxVolumeSlider.value = String(gameSettings.effects);
+        function refreshGameSettings() {
+            renderer.domElement.style.filter = gameSettings.brightness === 1
+                ? '' : `brightness(${gameSettings.brightness})`;
+            brightnessSlider.value = String(gameSettings.brightness);
+            musicVolumeSlider.value = String(gameSettings.ambience);
+            sfxVolumeSlider.value = String(gameSettings.effects);
+        }
+        brightnessSlider.addEventListener('input', () => {
+            gameSettings.brightness = Number(brightnessSlider.value);
+            saveGameSettings(gameSettings);
+            refreshGameSettings();
+        });
+        window.addEventListener('lumenfall:settings-change', () => {
+            Object.assign(gameSettings, readGameSettings());
+            refreshGameSettings();
+            setLanguage(gameSettings.language);
+            updateAudioSettings();
+        });
+        refreshGameSettings();
 
         if (playButton) {
             playButton.addEventListener('click', (e) => {
