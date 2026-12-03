@@ -1067,3 +1067,13 @@ body.gate-unlock-cinematic #game-options { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
     #door-i-map[open] { animation: none; }
 }
+
+/* The second row is the route below the ravine. */
+.door-i-map-route { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem .12rem; }
+.door-i-map-route .unexplored { opacity: .61; }
+@media (orientation: portrait) and (max-width: 550px) {
+    .door-i-map-route { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+#transition-overlay.door-i-crossing { z-index: 10008; background: #03070c; transition-duration: .19s; }
+#transition-overlay.door-i-crossing #loading-content { display: none; }

@@ -100,11 +100,15 @@ export function solidColumns(layout=DOOR_I){
  const edges=[...new Set(treads.flatMap(s=>[s.x0,s.x1]))].sort((a,b)=>a-b);
  return edges.slice(0,-1).map((a,i)=>{const b=edges[i+1],x=(a+b)/2;const hits=treads.filter(t=>x>=t.x0&&x<t.x1).sort((a,b)=>b.y-a.y);return hits.length?{x0:a,x1:b,y:hits[0].y,id:hits[0].id}:null;}).filter(Boolean);
 }
-const COLUMNS=solidColumns();
-function columnAt(x,layout=DOOR_I){const cs=layout===DOOR_I?COLUMNS:solidColumns(layout);return cs.find((s,i)=>x>=s.x0&&(x<s.x1||i===cs.length-1&&x<=s.x1))||null;}
+const columnsByLayout = new WeakMap();
+function columnsFor(layout) {
+  if (!columnsByLayout.has(layout)) columnsByLayout.set(layout, solidColumns(layout));
+  return columnsByLayout.get(layout);
+}
+function columnAt(x,layout=DOOR_I){const cs=columnsFor(layout);return cs.find((s,i)=>x>=s.x0&&(x<s.x1||i===cs.length-1&&x<=s.x1))||null;}
 export function groundAt(x,layout=DOOR_I){return columnAt(x,layout)?.y??null;}
 export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout=DOOR_I){
- const cols=layout===DOOR_I?COLUMNS:solidColumns(layout);
+ const cols=columnsFor(layout);
  x=Math.max(layout.minX+radius,Math.min(layout.maxX-radius,x));
  const prev=groundAt(oldX,layout);
  const direction=Math.sign(x-oldX);let blocked=false;
@@ -136,20 +140,20 @@ export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout
 }
 // Trace against the same solid profile that supports the character. The
 // returned fraction is also used to place the impact sprite at first contact.
-export function traceDoorITerrain(x, y, endX, endY, radius = 0) {
+export function traceDoorITerrain(x, y, endX, endY, radius = 0, layout = DOOR_I) {
   const dx = endX - x;
   const dy = endY - y;
-  const left = DOOR_I.minX + radius;
-  const right = DOOR_I.maxX - radius;
+  const left = layout.minX + radius;
+  const right = layout.maxX - radius;
   let first = Infinity;
   if (x < left || x > right) return 0;
   if (dx < 0 && endX <= left) first = (left - x) / dx;
   if (dx > 0 && endX >= right) first = (right - x) / dx;
 
-  for (const column of COLUMNS) {
+  for (const column of columnsFor(layout)) {
     const minX = column.x0 - radius;
     const maxX = column.x1 + radius;
-    const minY = (column.id === 'wooden-bridge' ? column.y - FOOT_OFFSET - .35 : FOUNDATION_Y) - radius;
+    const minY = (['wooden-bridge', 'lift-deck'].includes(column.id) ? column.y - FOOT_OFFSET - .35 : FOUNDATION_Y) - radius;
     const maxY = column.y - FOOT_OFFSET + radius;
     if (Math.min(x, endX) > maxX || Math.max(x, endX) < minX
       || Math.min(y, endY) > maxY || Math.max(y, endY) < minY) continue;
@@ -254,7 +258,7 @@ export function buildTerrain(THREE, scene, {topMap,topNormalMap,sideMap, laneZ=2
   const spans=[];
   const upperIds=new Set(layout.upper.map(section=>section.id));
   solidColumns(layout).forEach((column,index)=>{
-    if (column.id === 'wooden-bridge') return;
+    if (column.id === 'wooden-bridge' || column.id === 'lift-deck') return;
     const starts=batches.map(batch=>batch.p.length/3);
     const width=column.x1-column.x0;
     const count=Math.ceil(width/4.7);

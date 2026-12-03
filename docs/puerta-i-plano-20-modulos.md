@@ -14,11 +14,11 @@ La ruta empieza en el calabozo y desciende al laboratorio por un ascensor de cad
 | 08 | Puerta de hierro | Requiere impulso aéreo. Al abrir, conecta con 19 | Puerta visible, conexión pendiente |
 | 09 | Repisa de la palanca | Activa el pestillo de 10 | Jugable |
 | 10 | Puerta de roble | Abre con la palanca de 09. Da acceso al descanso de 11 | Jugable |
-| 11 | Descanso del ascensor | Vestíbulo corto. Futuro descenso a 12 | Descanso jugable, ascensor pendiente |
-| 12 | Pozo de cadenas | Ascensor en ambos sentidos entre 11 y 13 | Pendiente |
-| 13 | Vestíbulo subterráneo | Bifurcación al laboratorio y a la cisterna | Pendiente |
-| 14 | Laboratorio alquímico | Punto de control. Acceso a 15 | Pendiente |
-| 15 | Cisterna rota | Tramo ancho con segundo puente y repisas. Lleva a 16 | Pendiente |
+| 11 | Descanso del ascensor | Vestíbulo corto. Puerta de hierro hacia 12 | Jugable |
+| 12 | Pozo de cadenas | Ascensor animado hacia 13, con regreso al acceso superior | Jugable |
+| 13 | Vestíbulo subterráneo | Puerta de regreso al pozo y puerta de acceso a 14 | Jugable |
+| 14 | Laboratorio alquímico | Puerta a 15. Punto de control previsto | Sala jugable |
+| 15 | Cisterna rota | Segundo puente, repisa de recuperación y gradas. Futura conexión a 16 | Sala jugable |
 | 16 | Pasaje bajo | Requiere agacharse. Conecta laboratorio y galería | Pendiente |
 | 17 | Galería de estatuas | Anticipa la gárgola. Desemboca en 18 | Pendiente |
 | 18 | Cámara de la gárgola | Recompensa prevista: impulso aéreo. Abre la salida a 19 | Pendiente |
@@ -30,7 +30,9 @@ La ruta empieza en el calabozo y desciende al laboratorio por un ascensor de cad
 - [x] Mejorar Opciones y validar idioma, entrada, audio y vibración.
 - [x] Forrar puente y puertas secundarias con texturas de madera y hierro. Dar relieve al cielo durante el relámpago.
 - [x] Añadir bloques, repisas de recuperación, pestillo, palanca y la puerta secundaria de hierro.
-- [ ] Construir ascensor, laboratorio y paso bajo. Hacer una pasada con las colisiones y el mapa antes de añadir enemigos.
+- [x] Crear cuatro fondos originales y sus salas 12–15 con puertas, colisiones, hierro y madera en 3D, y fuego azul.
+- [x] Integrar pozo, vestíbulo, laboratorio y cisterna al mapa antiguo. Cargar solo la sala activa y retirar sus recursos al salir.
+- [ ] Construir el paso bajo y el punto de control del laboratorio.
 - [ ] Implementar agachado e impulso aéreo. Medir los saltos en ambos sentidos y probar las condiciones de regreso.
 - [ ] Construir galería, cámara de la gárgola y atajo. Añadir enemigos cuando el recorrido completo sea estable.
 

@@ -3,10 +3,14 @@ import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt,
 import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
 import { createDoorIMap, DOOR_I_ROUTE } from './levels/door-i-map.js';
 import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable, pulseHaptics, stopHaptics } from './game-settings.js';
+import { DOOR_I_INTERIORS } from './levels/door-i-interiors.js';
+import { buildDoorIInterior } from './levels/build-door-i-interior.js';
 import { terrainPreview } from './levels/door-i-preview.js';
 
 let modularTerrain = null;
 let doorIAtmosphere = null;
+let doorIInterior = null;
+const visitedDoorIModules = new Set();
 let doorIMoanTimer = 0;
 const doorIFixtures = { lever: false, doorOpen: false };
 let doorIMoanIndex = 0;
@@ -481,6 +485,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         window.isCinematic = false;
 
         let currentLevelId = 'dungeon_1';
+        function modularLayout(id = currentLevelId) {
+            return id === 'room_1' ? DOOR_I : DOOR_I_INTERIORS[id]?.terrain;
+        }
         let isPaused = false;
         let isTransitioning = false;
         let animationFrameId = null;
@@ -505,12 +512,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         };
 
         function updateDoorIView(dt) {
-            if (!doorIAtmosphere) return;
+            if (!modularTerrain) return;
             doorIView.x = camera.position.x;
             doorIView.y = camera.position.y;
             const terrainRange = doorIView.halfWidth(GAMEPLAY_LANE_Z - 4);
             modularTerrain.update(doorIView.x - terrainRange, doorIView.x + terrainRange);
-            doorIAtmosphere.update(dt, doorIView);
+            doorIAtmosphere?.update(dt, doorIView);
+            doorIInterior?.update(dt, doorIView);
         }
 
         function isObjectNearActiveView(object, buffer = 12) {
@@ -697,8 +705,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const pointer = new THREE.Vector2();
 
         function attemptInteraction() {
-            if (!isNearInteractable || !interactableObject) return;
+            if (!isNearInteractable || !interactableObject || isTransitioning || doorIInterior?.riding) return;
 
+            if (interactableObject.type === 'door-i-module') {
+                const { fixture } = interactableObject;
+                playAudio('puerta', false, fixture.type === 'lift' ? .67 : 1);
+                doorIAction.hidden = true;
+                if (fixture.type === 'lift') {
+                    doorIInterior.rideLift(player, () => triggerTransition(fixture.to, fixture.spawn));
+                } else triggerTransition(fixture.to, fixture.spawn);
+                return;
+            }
             if (interactableObject.type === 'door-i-fixture') {
                 const action = doorIAtmosphere?.actionAt(player.mesh.position);
                 if (action === 'lever') {
@@ -1560,27 +1577,31 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 stormTimerStrike -= deltaTime;
                 stormTimerDistant -= deltaTime;
 
-                if (currentLevelId !== 'room_1' && stormTimerStrike <= 0) {
+                if (!modularLayout() && stormTimerStrike <= 0) {
                     triggerLightningStrike();
                     stormTimerStrike = Math.random() * 20 + 20; // Reset to 20-40s
                 }
 
-                if (currentLevelId !== 'room_1' && stormTimerDistant <= 0) {
+                if (!modularLayout() && stormTimerDistant <= 0) {
                     triggerDistantThunder();
                     stormTimerDistant = Math.random() * 7 + 8; // Reset to 8-15s
                 }
             }
 
-            if (isGamepadModeActive) {
+            if (isGamepadModeActive && !doorIInterior?.riding) {
                 handleGamepadInput();
             }
 
-            if (player && !isTransitioning) {
+            if (doorIInterior?.riding) {
+                cameraDirector.update(deltaTime, player);
+                player.playerLight.position.set(player.mesh.position.x, player.mesh.position.y + 1, GAMEPLAY_LANE_Z + 2);
+            }
+            if (player && !isTransitioning && !doorIInterior?.riding) {
                 const attackHeld = isAttackButtonPressed && (Date.now() - attackPressStartTime > 200);
                 player.update(deltaTime, { joyVector, attackHeld });
 
                 // --- LOGIC: Check Room Clear & Cinematic ---
-                if (currentLevelId !== 'dungeon_1' && currentLevelId !== 'boss_room') {
+                if (dungeonRoomIds.includes(currentLevelId)) {
                     const enemiesRemaining = allSimpleEnemies.length + allEnemiesX1.length;
                     if (enemiesRemaining === 0) {
                         if (!completedRooms[currentLevelId]) {
@@ -1658,8 +1679,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     }
                 });
 
-                const fixture = currentLevelId === 'room_1' ? doorIAtmosphere?.actionAt(player.mesh.position) : null;
-                doorIAction.hidden = !fixture;
+                const fixture = doorIAtmosphere?.actionAt(player.mesh.position);
+                const moduleDoor = doorIInterior?.actionAt(player.mesh.position);
+                const shaftEntrance = currentLevelId === 'room_1' && doorIFixtures.doorOpen
+                    && player.mesh.position.x > 91.4 && Math.abs(player.mesh.position.y - 9.4) < 1.6;
+                doorIAction.hidden = !fixture && !moduleDoor && !shaftEntrance;
                 if (fixture) {
                     const actionKey = fixture === 'lever' ? 'leverAction' : fixture === 'iron' ? 'inspectAction' : 'doorAction';
                     doorIAction.textContent = translations[currentLanguage][actionKey];
@@ -1667,10 +1691,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     interactableObject = { type: 'door-i-fixture' };
                 }
 
+                if (moduleDoor || shaftEntrance) {
+                    const entrance = { type: 'door', to: 'door_i_shaft', spawn: -7.25 };
+                    const connection = moduleDoor || entrance;
+                    const actionKey = connection.type === 'lift' ? 'descendAction' : shaftEntrance ? 'shaftAction' : 'crossAction';
+                    doorIAction.textContent = translations[currentLanguage][actionKey];
+                    isNearInteractable = true;
+                    interactableObject = { type: 'door-i-module', fixture: connection };
+                }
+
                 if (isNearInteractable) {
                     // Update 3D Prompt Mesh
                     if (interactPromptMesh) {
-                        let showPrompt = interactableObject.type !== 'door-i-fixture';
+                        let showPrompt = !interactableObject.type.startsWith('door-i-');
 
                         // AJUSTE: La Flama SOLO debe aparecer si la puerta está DESBLOQUEADA.
                         if (interactableObject.type === 'gate') {
@@ -1771,7 +1804,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             menu: () => isPaused ? resumeGame() : pauseGame(),
             language: () => currentLanguage,
             passageOpen: () => doorIFixtures.doorOpen,
+            visited: visitedDoorIModules,
             location: () => {
+                if (doorIInterior) return currentLevelId;
                 if (currentLevelId !== 'room_1' || !player) return -1;
                 const x = player.mesh.position.x;
                 if (x >= DOOR_I_ROUTE.passageStart) return 3;
@@ -1825,6 +1860,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 hapticUnavailable: "El navegador o el dispositivo no permite vibrar.",
                 hapticSent: "Pulso enviado.", hapticOff: "Vibración desactivada.",
                 mute: "Silenciar", unmute: "Activar sonido",
+                descendAction: "Bajar en ascensor", shaftAction: "Entrar al pozo", crossAction: "Cruzar puerta",
                 leverAction: "Bajar palanca", doorAction: "Abrir puerta", inspectAction: "Examinar puerta",
                 leverUsed: "El pestillo de madera queda libre.",
                 woodLocked: "Un pestillo bloquea la puerta. Busca la palanca.",
@@ -1856,6 +1892,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 hapticUnavailable: "The browser or device does not allow vibration.",
                 hapticSent: "Pulse sent.", hapticOff: "Vibration is off.",
                 mute: "Mute", unmute: "Unmute",
+                descendAction: "Lower lift", shaftAction: "Enter shaft", crossAction: "Go through door",
                 leverAction: "Pull lever", doorAction: "Open door", inspectAction: "Inspect door",
                 leverUsed: "The wooden door is unlatched.",
                 woodLocked: "The door is latched. Look for the lever.",
@@ -1911,18 +1948,20 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function triggerTransition(destinationId, spawnX = null) {
             if (isTransitioning) return;
             isTransitioning = true;
-
+            doorIAction.hidden = true;
+            resetJoystick();
+            const localDoor = Boolean(modularLayout() && modularLayout(destinationId));
+            transitionOverlay.classList.toggle('door-i-crossing', localDoor);
             loadingText.textContent = translations[currentLanguage].loading;
             transitionOverlay.classList.add('visible');
 
             setTimeout(() => {
                 loadLevelById(destinationId, spawnX);
-
                 setTimeout(() => {
                     transitionOverlay.classList.remove('visible');
                     isTransitioning = false;
-                }, 1000); // Reduced transition time
-            }, 400);
+                }, localDoor ? 380 : 1000);
+            }, localDoor ? 210 : 400);
         }
 
         const preloadAudioList = [
@@ -2190,7 +2229,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         if (jozielHalo) jozielHalo.addEventListener('click', pauseGame);
         if (resumeButton) resumeButton.addEventListener('click', resumeGame);
         doorIAction.addEventListener('click', () => {
-            if (!isPaused && !isTransitioning && !window.isCinematic) attemptInteraction();
+            if (!isPaused && !isTransitioning && !window.isCinematic && !doorIInterior?.riding) attemptInteraction();
         });
         if (gamepadToggleButton) gamepadToggleButton.addEventListener('click', toggleGamepadMode);
         vibrationSelect.addEventListener('change', () => {
@@ -3102,6 +3141,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
 
             shoot(aimVector) {
+                if (doorIInterior?.riding || isTransitioning) return;
                 const powerCost = this.maxPower * 0.05;
                 if (this.power < powerCost || this.shootCooldown > 0) return;
                 this.power -= powerCost;
@@ -3265,7 +3305,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         if (isMoving && !this.isJumping) {
                             this.currentState = 'running';
                             if (Math.random() < 0.3) {
-                                allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x, currentLevelId==='room_1'?this.mesh.position.y-GAMEPLAY_LANE_FOOT_Y+0.2:0.2, this.mesh.position.z));
+                                allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x, modularLayout()?this.mesh.position.y-GAMEPLAY_LANE_FOOT_Y+0.2:0.2, this.mesh.position.z));
                             }
                         } else if (!this.isJumping && this.currentState !== 'landing') {
                             this.currentState = 'idle';
@@ -3290,13 +3330,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.position.y += this.velocity.y;
                 this.mesh.position.x += this.velocity.x;
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
-                const modular=currentLevelId==='room_1';
-                if (modular) {
+                const modular=modularLayout();
+                if (currentLevelId === 'room_1') {
                     const limit = doorIFixtures.doorOpen ? this.maxPlayerX : DOOR_I_ROUTE.woodDoorX - .85;
                     if (this.mesh.position.x > limit) this.velocity.x = Math.min(0, this.velocity.x);
                     this.mesh.position.x = Math.max(this.minPlayerX, Math.min(limit, this.mesh.position.x));
                 }
-                const support=modular ? resolveFeet({oldX,oldY,x:this.mesh.position.x,y:this.mesh.position.y,grounded:wasGrounded,velocityY:this.velocity.y,radius:JOZIEL_WALL_RADIUS}) : {y:GAMEPLAY_LANE_FOOT_Y,landed:this.mesh.position.y<=GAMEPLAY_LANE_FOOT_Y};
+                const support=modular ? resolveFeet({oldX,oldY,x:this.mesh.position.x,y:this.mesh.position.y,grounded:wasGrounded,velocityY:this.velocity.y,radius:JOZIEL_WALL_RADIUS}, modular) : {y:GAMEPLAY_LANE_FOOT_Y,landed:this.mesh.position.y<=GAMEPLAY_LANE_FOOT_Y};
                 if (modular) {
                     this.mesh.position.x=support.x;
                     this.mesh.position.y=support.y;
@@ -3819,17 +3859,23 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 scene.add(this.mesh);
             }
             update(dt) {
-                // Optimization: Sleep if off-screen
-                if (Math.abs(this.mesh.position.x - camera.position.x) > 35) return true;
-
                 this.life -= dt;
-                this.mesh.material.opacity = this.life * 0.5;
-                this.mesh.scale.multiplyScalar(1.02);
-                if(this.life <= 0) {
-                    this.scene.remove(this.mesh);
+                if (this.life <= 0) {
+                    this.dispose();
                     return false;
                 }
+                this.mesh.visible = isObjectNearActiveView(this, 1);
+                if (this.mesh.visible) {
+                    this.mesh.material.opacity = this.life * .5;
+                    this.mesh.scale.multiplyScalar(1.02);
+                }
                 return true;
+            }
+
+            dispose() {
+                this.scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
             }
         }
 
@@ -4062,6 +4108,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (flame instanceof ImpactParticleSystem) flame.dispose();
             }
             allFlames.length = 0;
+            allFootstepParticles.forEach(particle => particle.dispose());
             allFootstepParticles.length = 0;
             // Removed allSpecters.length = 0
             allSimpleEnemies.forEach(enemy => {
@@ -4080,6 +4127,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                  scene.remove(ghost.mesh);
             });
             allDecorGhosts.length = 0;
+            for (const gate of allGates) {
+                gate.mesh.traverse(part => {
+                    part.geometry?.dispose();
+                    if (part.material && part.material !== doorShadowMaterial) part.material.dispose();
+                });
+                gate.numeralMesh?.material.map?.dispose();
+            }
             allGates.length = 0;
             allStatues.length = 0;
             allOrbs.length = 0;
@@ -4089,6 +4143,21 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function loadLevel(levelData) {
+            const interior = DOOR_I_INTERIORS[levelData.id];
+            if (interior) {
+                ambientLight.intensity = .81;
+                directionalLight.intensity = .56;
+                doorIInterior = buildDoorIInterior(THREE, scene, {
+                    id: levelData.id, layout: interior, laneZ: GAMEPLAY_LANE_Z,
+                    loader: textureLoader, fireUrl: assetUrls.blueFire
+                });
+                modularTerrain = buildTerrain(THREE, scene, {
+                    ...doorIInterior.maps, laneZ: GAMEPLAY_LANE_Z, layout: interior.terrain, sheen: false
+                });
+                visitedDoorIModules.add(levelData.id);
+                dustSystem = null;
+                return;
+            }
             if (levelData.id === 'room_1') {
                 doorIMoanTimer = 1.45;
                 ambientLight.intensity = terrainPreview ? .91 : .59;
@@ -4223,12 +4292,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function loadLevelById(levelId, spawnX = null) {
             const levelData = MAPS[levelId];
             if (!levelData) return;
-            const touchingModular = currentLevelId === 'room_1' || levelId === 'room_1';
+            const layout = modularLayout(levelId);
+            const touchingModular = Boolean(modularLayout() || layout);
             if (modularTerrain) {
                 modularTerrain.dispose();
                 modularTerrain = null;
-                doorIAtmosphere.dispose();
+                doorIAtmosphere?.dispose();
                 doorIAtmosphere = null;
+                doorIInterior?.dispose();
+                doorIInterior = null;
                 stopDoorIStormAudio();
                 stopAudio('door_i_wind');
                 stopAudio('door_i_bat');
@@ -4244,7 +4316,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             roomEncounterCuePlayed = false;
             stopAudio('door_i_monster_cue');
             currentLevelId = levelId;
-            scene.background = levelId === 'room_1' ? new THREE.Color(0x000000) : null;
+            scene.background = layout ? new THREE.Color(0x000000) : null;
             clearSceneForLevelLoad();
 
             // --- NIGHTMARE LOGIC START ---
@@ -4348,19 +4420,26 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
 
             if (player) {
-                const modular = levelId === 'room_1';
-                player.floorLight.intensity = modular ? .77 : 2;
-                player.minPlayerX=modular?DOOR_I.minX:-playableAreaWidth/2+1.5;
-                player.maxPlayerX=modular?DOOR_I.maxX:playableAreaWidth/2-1.5;
-                player.mesh.position.x = spawnX !== null ? spawnX : (modular?DOOR_I.entryX:0);
-                player.mesh.position.y = modular?groundAt(player.mesh.position.x):GAMEPLAY_LANE_FOOT_Y;
-                if(modular || touchingModular) {player.velocity.set(0,0,0);player.isGrounded=true;player.isJumping=false;player.jumpInputReceived=false;}
+                player.floorLight.intensity = layout ? .77 : 2;
+                player.minPlayerX = layout?.minX ?? -playableAreaWidth/2+1.5;
+                player.maxPlayerX = layout?.maxX ?? playableAreaWidth/2-1.5;
+                player.mesh.position.x = spawnX ?? layout?.entryX ?? 0;
+                player.mesh.position.y = layout ? groundAt(player.mesh.position.x, layout) : GAMEPLAY_LANE_FOOT_Y;
+                if (touchingModular) {
+                    player.velocity.set(0,0,0);
+                    player.isGrounded=true;
+                    player.isJumping=false;
+                    player.jumpInputReceived=false;
+                    player.pendingShot=null;
+                    player.currentState='idle';
+                }
                 player.mesh.position.z = GAMEPLAY_LANE_Z;
                 cameraDirector.snapToPlayer(player);
             }
         }
 
         const MAPS = {
+            ...Object.fromEntries(Object.keys(DOOR_I_INTERIORS).map(id => [id, { id }])),
             dungeon_1: {
                 id: 'dungeon_1',
                 name: 'El Salón Principal',
@@ -5669,8 +5748,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 const dy = this.velocity.y * dt;
                 const endX = start.x + dx;
                 const endY = start.y + dy;
-                let contact = currentLevelId === 'room_1'
-                    ? traceDoorITerrain(start.x, start.y, endX, endY, .22)
+                const layout = modularLayout();
+                let contact = layout
+                    ? traceDoorITerrain(start.x, start.y, endX, endY, .22, layout)
                     : null;
                 if (dx && currentLevelId === 'room_1' && !doorIFixtures.doorOpen) {
                     const doorX = DOOR_I_ROUTE.woodDoorX;
@@ -5680,7 +5760,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         contact = Math.min(contact ?? 1, time);
                     }
                 }
-                if (dx && currentLevelId !== 'room_1') {
+                if (dx && !layout) {
                     const boundary = dx < 0 ? player.minPlayerX : player.maxPlayerX;
                     const wallTime = (boundary - start.x) / dx;
                     if (wallTime <= 1) contact = Math.max(0, wallTime);
