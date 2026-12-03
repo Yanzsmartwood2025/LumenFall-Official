@@ -60,9 +60,12 @@ export default function MainMenu({ onStart }) {
   }, [panel]);
 
   function startIntro() {
-    const track = music.current;
-    track.play().catch(() => {});
     setStage('title');
+    try {
+      music.current?.play()?.catch(() => {});
+    } catch {
+      // Audio availability must not block the intro.
+    }
   }
 
   function changeSetting(name, value) {
@@ -86,7 +89,7 @@ export default function MainMenu({ onStart }) {
       <audio ref={music} src={art + 'menu-theme.mp3'} loop preload="none" />
       {stage === 'start' && (
         <div className="title-screen__card">
-          <button type="button" onClick={startIntro}>{labels.start}</button>
+          <button className="title-screen__start" type="button" onClick={startIntro}>{labels.start}</button>
         </div>
       )}
       {stage === 'title' && (
