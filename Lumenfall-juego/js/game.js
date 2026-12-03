@@ -7,6 +7,7 @@ import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable,
 import { DOOR_I_INTERIORS } from './levels/door-i-interiors.js';
 import { buildDoorIInterior } from './levels/build-door-i-interior.js';
 import { terrainPreview } from './levels/door-i-preview.js';
+import { ACTION_CLIPS, loadActionTextures, actionTexture, createSlideEffects } from './joziel-actions.js';
 
 let modularTerrain = null;
 let doorIAtmosphere = null;
@@ -41,6 +42,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             left: { frame: 2, x: 27, y: 97 },
             right: { frame: 5, x: 153, y: 94 }
         };
+        // Leading boot coordinates in each aligned slide cell that touches the ground.
+        const SLIDE_BOOT = {
+            right: [[165, 186], [174, 188], [175, 185], [156, 187]],
+            left: [[32, 189], [41, 189], [36, 188], [43, 189]],
+        };
         const IDLE_GESTURE_DELAY = 4;
         const IDLE_GESTURE_FRAME_SECONDS = .15;
         const IDLE_GESTURE_FRAMES = 8;
@@ -73,7 +79,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             dustParticle: 'assets/textures/vfx/Polvo.png',
             projectileSprite: 'assets/sprites/VFX/VFX_Projectile_BluePlasma_Sheet.png',
             chargingAura: 'assets/sprites/VFX/VFX_Cast_Aura_Cylinder_Loop.png',
-            chargingSprite: 'assets/sprites/aligned/joziel-charge.webp',
             blueFire: 'assets/textures/vfx/fuego-antorcha.jpg',
             healthEssence: 'assets/sprites/Items/Drops/Health/health_essence.png',
             energyEssence: 'assets/sprites/Items/Drops/Energy/energy_essence.png',
@@ -738,9 +743,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (interactableObject.type === 'door-i-fixture') {
                 const action = doorIAtmosphere?.actionAt(player.mesh.position);
                 if (action === 'lever') {
-                    doorIFixtures.lever = true;
-                    playAudio('puerta', false, 1.2, .45);
-                    showDialogue('leverUsed', 1950);
+                    if (!doorIFixtures.lever) player.startAction('lever', () => {
+                        doorIFixtures.lever = true;
+                        playAudio('puerta', false, 1.2, .45);
+                        showDialogue('leverUsed', 1950);
+                    });
                 } else if (action === 'wood' && doorIFixtures.lever) {
                     doorIFixtures.doorOpen = true;
                     playAudio('puerta');
@@ -1812,6 +1819,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const pauseLanguageSelect = document.getElementById('pause-language-select');
         const btnAttack = document.getElementById('btn-attack');
         const btnShoot = document.getElementById('btn-shoot');
+        const btnMelee = document.getElementById('btn-melee');
         const jozielHalo = document.getElementById('joziel-halo');
         const pauseMenu = document.getElementById('pause-menu');
         const resumeButton = document.getElementById('resume-button');
@@ -1865,7 +1873,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 resume: "Reanudar",
                 gamepadConnected: "Control Conectado",
                 audioControls: "Audio",
-                shoot: "Disparar",
+                shoot: "Disparar", melee: "Golpear",
                 attack: "Recargar",
                 controlsLabel: "Controles", controlLabel: "Entrada",
                 activateGamepad: "Táctil", deactivateGamepad: "Mando",
@@ -1897,7 +1905,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 resume: "Resume",
                 gamepadConnected: "Gamepad Connected",
                 audioControls: "Audio",
-                shoot: "Shoot",
+                shoot: "Shoot", melee: "Strike",
                 attack: "Reload",
                 controlsLabel: "Controls", controlLabel: "Input",
                 activateGamepad: "Touch", deactivateGamepad: "Gamepad",
@@ -2461,6 +2469,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             btnAttack.addEventListener('touchend', () => !isGamepadModeActive && handleAttackPressEnd());
         }
 
+        btnMelee?.addEventListener('click', () => {
+            if (!isGamepadModeActive) player?.startAction('melee');
+        });
         if (btnShoot) {
             btnShoot.addEventListener('mousedown', () => {
                 if(!isPaused && !isGamepadModeActive) {
@@ -2578,6 +2589,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 isPaused ? resumeGame() : pauseGame();
                 return;
             }
+            if (!e.repeat && e.code === 'KeyF') player?.startAction('melee');
             if (!isPaused && (e.key.toLowerCase() === 'e' || e.key === 'Enter')) {
                 attemptInteraction();
             }
@@ -2751,6 +2763,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 handleAttackPressEnd();
             }
             prevGamepadButtons[2] = attackNow;
+            const meleeNow = !!gp.buttons[1]?.pressed;
+            if (meleeNow && !prevGamepadButtons[1]) player?.startAction('melee');
+            prevGamepadButtons[1] = meleeNow;
             const interactNow = !!gp.buttons[3]?.pressed;
             if (interactNow && !prevGamepadButtons[3]) {
                 interactPressed = true;
@@ -2804,11 +2819,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.attackBackTexture = textureLoader.load(assetUrls.attackBackSprite);
                 this.jumpTexture = textureLoader.load(assetUrls.jumpSprite);
                 this.jumpBackTexture = textureLoader.load(assetUrls.jumpBackSprite);
-                this.chargingTexture = textureLoader.load(assetUrls.chargingSprite);
+                this.actionTextures = loadActionTextures(THREE, textureLoader);
 
                 // Configuración de Filtros (Pixel Art)
                 [this.runningTexture, this.runningBackTexture, this.idleTexture, this.idleBackTexture,
-                 this.attackTexture, this.jumpTexture, this.jumpBackTexture, this.chargingTexture, this.idleGestureTexture].forEach(tex => {
+                 this.attackTexture, this.jumpTexture, this.jumpBackTexture, this.idleGestureTexture].forEach(tex => {
                     tex.magFilter = THREE.NearestFilter;
                     tex.minFilter = THREE.NearestFilter;
                 });
@@ -2835,9 +2850,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.attackBackTexture.minFilter = THREE.NearestFilter;
                 this.attackBackTexture.repeat.set(1/6, 1);
 
-                // 9. Charging: 4x4 Grid
-                this.chargingTexture.repeat.set(0.25, 0.25);
-
                 const playerHeight = CHARACTER_SPRITE_HEIGHT;
                 const playerWidth = CHARACTER_SPRITE_WIDTH;
 
@@ -2856,6 +2868,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.standardMaterial = playerMaterial;
 
                 this.mesh = new THREE.Mesh(playerGeometry, playerMaterial);
+                this.slideEffects = createSlideEffects(THREE, this.mesh);
+                this.action = null;
+                this.slideHeld = false;
+                this.airJumpAvailable = false;
+                this.crouchFrame = 0;
                 this.mesh.position.y = GAMEPLAY_LANE_FOOT_Y;
                 this.mesh.position.z = GAMEPLAY_LANE_Z; // Forward lane
                 this.mesh.scale.set(PLAYER_SCALE, PLAYER_SCALE, 1);
@@ -3172,6 +3189,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     audioSources['hurt'].stop(now + 1.0);
                 }
                 this.applyKnockback(enemy);
+                this.isJumping = !this.isGrounded;
+                this.airJumpAvailable = false;
+                this.pendingShot = null;
+                this.cancelAction();
+                if (this.health > 0) {
+                    const facesAttacker = (enemy.mesh.position.x < this.mesh.position.x) === this.isFacingLeft;
+                    this.setAction(facesAttacker ? 'hurt-back' : 'hurt-front');
+                }
                 this.energyBarFill.style.width = `${(this.health / this.maxHealth) * 100}%`;
                 this.checkHealthStatus();
                 if (this.health <= 0) {
@@ -3180,8 +3205,77 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
+            setAction(name, onContact) {
+                this.chargingState = 'none';
+                this.isAbsorbing = false;
+                stopAudio('charge');
+                this.currentState = name;
+                this.action = { name, time: 0, frame: -1, onContact };
+            }
+
+            startAction(name, onContact) {
+                if (isPaused || window.isCinematic || isTransitioning || doorIInterior?.riding
+                    || this.health <= 0 || this.action || !this.isGrounded || this.currentState === 'shooting') return false;
+                this.setAction(name, onContact);
+                return true;
+            }
+
+            cancelAction() {
+                this.action = null;
+                this.slideEffects.reset();
+                this.currentFrame = -1;
+                this.lastFrameTime = 0;
+                this.currentState = this.isGrounded ? 'idle' : 'jumping';
+            }
+
+            hitWithMelee() {
+                const position = this.mesh.position;
+                const direction = this.isFacingLeft ? -1 : 1;
+                const enemy = [...allSimpleEnemies, ...allEnemiesX1]
+                    .filter(candidate => {
+                        if (!candidate.isAlive || candidate.isDying) return false;
+                        const offset = candidate.mesh.position.clone().sub(position);
+                        return offset.x * direction >= 0 && Math.abs(offset.x) <= 2.25
+                            && Math.abs(offset.y) <= 1.45 && Math.abs(offset.z) <= 1.5;
+                    })
+                    .sort((a, b) => Math.abs(a.mesh.position.x - position.x) - Math.abs(b.mesh.position.x - position.x))[0];
+                if (enemy) {
+                    enemy.takeHit();
+                    vibrateGamepad(55, .35, .35);
+                }
+            }
+
+            showActionFrame(name, frame) {
+                const texture = actionTexture(this.actionTextures, name, this.isFacingLeft, frame);
+                this.standardMaterial.map = texture;
+                if (this.flashMesh.visible) this.flashMesh.material.map = texture;
+            }
+
+            updateAction(deltaTime) {
+                const action = this.action;
+                const { first = 0, cols, rows = 1, fps } = ACTION_CLIPS[action.name];
+                const end = cols * rows;
+                const frame = Math.min(end - 1, first + Math.floor(action.time * fps));
+                if (frame !== action.frame) {
+                    this.showActionFrame(action.name, frame);
+                    if (action.name === 'lever' && action.frame < 4 && frame >= 4) action.onContact?.();
+                    if (action.name === 'melee') {
+                        for (const hit of [2, 5, 6]) {
+                            if (action.frame < hit && frame >= hit) this.hitWithMelee();
+                        }
+                    }
+                    action.frame = frame;
+                }
+                action.time += deltaTime;
+                if (action.time >= (end - first) / fps && frame === end - 1) {
+                    this.action = null;
+                    this.currentFrame = -1;
+                    this.currentState = this.isGrounded ? 'idle' : 'jumping';
+                }
+            }
+
             shoot(aimVector) {
-                if (doorIInterior?.riding || isTransitioning) return;
+                if (doorIInterior?.riding || isTransitioning || this.action || this.health <= 0) return;
                 const powerCost = this.maxPower * 0.05;
                 if (this.power < powerCost || this.shootCooldown > 0) return;
                 this.power -= powerCost;
@@ -3287,82 +3381,88 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 const isMoving = Math.abs(joyX) > 0.1;
                 const previousState = this.currentState;
 
-                if (isMoving) {
-                    this.velocity.x = moveSpeed * joyX;
-                    if (this.currentState !== 'shooting') this.isFacingLeft = joyX < 0;
-                } else {
-                    this.velocity.x *= 0.9;
+                const jumpHeld = joyY > .5;
+                const jumpPressed = jumpHeld && !this.jumpInputReceived;
+                const down = joyY < -.5;
+                const downPressed = down && !this.slideHeld;
+                this.jumpInputReceived = jumpHeld;
+                this.slideHeld = down;
+
+                if (downPressed && isMoving && previousState === 'running' && this.startAction('slide')) {
+                    this.isFacingLeft = joyX < 0;
                 }
-
-                if (this.currentState !== 'shooting') {
-                    const isJumpingInput = joyY > 0.5;
-                    const isMovingInput = Math.abs(joyX) > 0.1;
-
-                // CHARGING LOGIC
-                    if (controls.attackHeld && !isMovingInput && !isJumpingInput) {
-                    this.currentState = 'charging';
-                    if (this.chargingState === 'none' || this.chargingState === 'end') {
-                        this.chargingState = 'start';
-                        this.currentFrame = -1;
-                            playAudio('charge', true, 0.9 + Math.random() * 0.2, 4.0);
-                        vibrateGamepad(100, 0.8, 0.8);
-                        }
-                    // Power Regen during Loop
-                    if (this.chargingState === 'loop') {
-                        if (this.power < this.maxPower) {
-                            this.power += 10 * deltaTime;
-                            if (this.power > this.maxPower) this.power = this.maxPower;
-                            this.powerBarFill.style.width = `${(this.power / this.maxPower) * 100}%`;
-                        }
-                        }
+                if (this.action) {
+                    if (this.action.name === 'slide') {
+                        const speed = moveSpeed * 1.36 * Math.max(0, 1 - this.action.time / .62);
+                        this.velocity.x = this.isFacingLeft ? -speed : speed;
+                    } else if (this.action.name.startsWith('hurt-')) {
+                        this.velocity.x *= .85;
                     } else {
-                    // Released button or moving
-                    if (this.chargingState === 'start' || this.chargingState === 'loop') {
-                        this.chargingState = 'end';
-                        this.currentFrame = 11; // Start of end sequence (next frame will be 12)
-                        stopAudio('charge');
-                    } else if (this.chargingState === 'end') {
-                        // Let it play out, but allow movement physics below
-                    } else {
-                        this.chargingState = 'none';
-                        stopAudio('charge');
-                        }
-
-                    if (this.chargingState === 'none') {
-                        // Normal Movement Logic
-                        if (isJumpingInput && this.isGrounded && !this.jumpInputReceived) {
-                            this.isJumping = true;
-                            this.isGrounded = false;
-                            this.velocity.y = this.jumpPower;
-                            this.currentState = 'jumping';
-                            this.currentFrame = -1;
-                            this.jumpInputReceived = true;
-                            playAudio('jump', false, 0.9 + Math.random() * 0.2, 0.5, 0.1);
-                            vibrateGamepad(100, 0.5, 0.5);
-                        } else if (!isJumpingInput) {
-                            this.jumpInputReceived = false;
-                            }
-                        if (isMoving && !this.isJumping) {
-                            this.currentState = 'running';
-                            if (Math.random() < 0.3) {
-                                allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x, modularLayout()?this.mesh.position.y-GAMEPLAY_LANE_FOOT_Y+0.2:0.2, this.mesh.position.z));
-                            }
-                        } else if (!this.isJumping && this.currentState !== 'landing') {
-                            this.currentState = 'idle';
-                        }
-                    } else {
-                        // In 'end' phase, we override state to 'charging' to play animation, but allow movement
-                        this.currentState = 'charging';
-                        // Allow movement inputs to affect velocity even if animation is finishing discharge
-                        if (isMoving) {
-                             this.velocity.x = moveSpeed * joyX;
-                             this.isFacingLeft = joyX < 0;
-                        }
-                        }
+                        this.velocity.x = 0;
                     }
                 } else {
-                    if (audioSources['charge']) stopAudio('charge');
+                    if (isMoving) {
+                        this.velocity.x = moveSpeed * joyX;
+                        if (this.currentState !== 'shooting') this.isFacingLeft = joyX < 0;
+                    } else {
+                        this.velocity.x *= .9;
+                    }
+
+                    if (jumpPressed && (this.isGrounded || this.airJumpAvailable)
+                        && this.currentState !== 'shooting') {
+                        this.airJumpAvailable = this.isGrounded;
+                        this.isJumping = true;
+                        this.isGrounded = false;
+                        this.velocity.y = this.jumpPower * (this.airJumpAvailable ? 1 : .78);
+                        this.chargingState = 'none';
+                        this.currentState = 'jumping';
+                        this.currentFrame = -1;
+                        stopAudio('charge');
+                        playAudio('jump', false, this.airJumpAvailable ? 1 : 1.14, .5, .1);
+                        vibrateGamepad(100, .5, .5);
+                    }
+
+                    if (this.currentState === 'shooting') {
+                        if (this.chargingState !== 'none') {
+                            this.chargingState = 'none';
+                            stopAudio('charge');
+                        }
+                    } else if (controls.attackHeld && this.isGrounded && !isMoving && !jumpHeld && !down) {
+                        this.currentState = 'charging';
+                        if (this.chargingState === 'none' || this.chargingState === 'end') {
+                            this.chargingState = 'start';
+                            this.currentFrame = -1;
+                            playAudio('charge', true, .9 + Math.random() * .2, 4);
+                            vibrateGamepad(100, .8, .8);
+                        } else if (this.chargingState === 'loop' && this.power < this.maxPower) {
+                            this.power = Math.min(this.maxPower, this.power + 10 * deltaTime);
+                            this.powerBarFill.style.width = `${this.power / this.maxPower * 100}%`;
+                        }
+                    } else {
+                        if (this.chargingState === 'start' || this.chargingState === 'loop') {
+                            this.chargingState = 'end';
+                            this.currentFrame = Math.max(4, this.currentFrame);
+                            stopAudio('charge');
+                        }
+                        if (this.chargingState === 'end' && !isMoving && this.isGrounded && !down) {
+                            this.currentState = 'charging';
+                        } else {
+                            this.chargingState = 'none';
+                            if (!this.isGrounded) this.currentState = 'jumping';
+                            else if (down && !isMoving) this.currentState = 'crouch';
+                            else if (isMoving) {
+                                this.currentState = 'running';
+                                if (Math.random() < .3) {
+                                    allFootstepParticles.push(new FootstepParticle(scene, this.mesh.position.x,
+                                        modularLayout() ? this.mesh.position.y - GAMEPLAY_LANE_FOOT_Y + .2 : .2,
+                                        this.mesh.position.z));
+                                }
+                            } else if (this.currentState !== 'landing') this.currentState = 'idle';
+                        }
+                    }
                 }
+                if (this.action) this.isAbsorbing = false;
+                if (this.currentState === 'crouch') this.velocity.x = 0;
 
                 const oldX=this.mesh.position.x, oldY=this.mesh.position.y;
                 const wasGrounded=this.isGrounded;
@@ -3380,13 +3480,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (modular) {
                     this.mesh.position.x=support.x;
                     this.mesh.position.y=support.y;
-                    if(support.blocked)this.velocity.x=0;
+                    if (support.blocked) {
+                        this.velocity.x = 0;
+                        if (this.action?.name === 'slide') this.cancelAction();
+                    }
                 }
                 if (modular && !support.landed && wasGrounded) {
                     this.isGrounded = false;
                     this.isJumping = true;
                     this.velocity.y = 0;
-                    if (this.currentState !== 'shooting') {
+                    if (this.action?.name === 'slide') this.cancelAction();
+                    if (this.currentState !== 'shooting' && !this.action) {
                         this.currentState = 'jumping';
                         this.currentFrame = -1;
                     }
@@ -3397,9 +3501,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         this.isGrounded = true;
                         this.isJumping = false;
                         this.velocity.y = 0;
+                        this.airJumpAvailable = false;
                         const isMovingInput = Math.abs(controls.joyVector.x) > 0.1;
                         const isJumpingInput = controls.joyVector.y > 0.5;
-                        if (this.currentState !== 'shooting') {
+                        if (this.currentState !== 'shooting' && !this.action) {
                             this.currentState = isMovingInput || isJumpingInput ? 'idle' : 'landing';
                             this.currentFrame = -1;
                         }
@@ -3440,6 +3545,34 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
             // -------------------------
 
+                const action = this.action;
+                if (action) {
+                    this.idleTimer = 0;
+                    this.gestureFrame = -1;
+                    this.updateAction(deltaTime);
+                }
+                const side = this.isFacingLeft ? 'left' : 'right';
+                const boot = action?.name === 'slide' && this.isGrounded ? SLIDE_BOOT[side][action.frame - 5] : null;
+                const groundY = -GAMEPLAY_LANE_FOOT_Y / PLAYER_SCALE;
+                this.slideEffects.update(deltaTime, boot && {
+                    x: (boot[0] / 192 - .5) * CHARACTER_SPRITE_WIDTH,
+                    y: groundY + (1 - boot[1] / 192) * CHARACTER_SPRITE_HEIGHT,
+                    direction: this.isFacingLeft ? -1 : 1,
+                    groundY,
+                });
+                if (action) return;
+                if (this.currentState === 'crouch' || this.crouchFrame > 0) {
+                    this.crouchFrame = this.currentState === 'crouch'
+                        ? Math.min(4, this.crouchFrame + deltaTime * 14)
+                        : Math.max(0, this.crouchFrame - deltaTime * 19);
+                    if (this.currentState === 'crouch' || this.currentState === 'idle') {
+                        this.idleTimer = 0;
+                        this.showActionFrame('crouch', Math.floor(this.crouchFrame));
+                        this.lastFrameTime = 0;
+                        return;
+                    }
+                    this.crouchFrame = 0;
+                }
                 if (this.currentState === 'idle' && this.isGrounded && !isMoving
                     && joyY <= .5 && !controls.attackHeld && Math.abs(this.velocity.x) < .012) {
                     this.idleTimer += deltaTime;
@@ -3522,18 +3655,20 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         finished = this.currentFrame === cols * rows - 1;
                         break;
                     case 'charging':
-                        texture = this.chargingTexture;
-                        cols = rows = 4;
-                        this.currentFrame++;
-                        if (this.chargingState === 'start' && this.currentFrame >= 4) {
-                            this.chargingState = 'loop';
-                        } else if (this.chargingState === 'loop' && this.currentFrame > 11) {
-                            this.currentFrame = 4;
-                        } else if (this.chargingState === 'end' && this.currentFrame >= 15) {
-                            this.currentFrame = 15;
-                            this.chargingState = 'none';
-                            finished = true;
+                        cols = ACTION_CLIPS.charge.cols;
+                        if (this.chargingState === 'loop') {
+                            this.currentFrame = this.currentFrame === 5 ? 6 : 5;
+                        } else if (this.chargingState === 'end') {
+                            if (this.currentFrame === 7) {
+                                this.chargingState = 'none';
+                                finished = true;
+                            }
+                            this.currentFrame = 7;
+                        } else {
+                            this.currentFrame++;
+                            if (this.currentFrame >= 5) this.chargingState = 'loop';
                         }
+                        texture = actionTexture(this.actionTextures, 'charge', left, this.currentFrame);
                         break;
                     default:
                         texture = left ? this.idleBackTexture : this.idleTexture;
@@ -4472,6 +4607,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
 
             if (player) {
+                player.cancelAction();
+                player.airJumpAvailable = false;
+                player.crouchFrame = 0;
                 player.floorLight.intensity = layout ? .77 : 2;
                 player.minPlayerX = layout?.minX ?? -playableAreaWidth/2+1.5;
                 player.maxPlayerX = layout?.maxX ?? playableAreaWidth/2-1.5;

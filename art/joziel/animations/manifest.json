@@ -333,6 +333,68 @@
           "atlas": "atlases/energy-charge-left.webp"
         }
       }
+    },
+    {
+      "id": "ground-slide-right",
+      "status": "selected",
+      "source": "sources/ground-slide-right.png",
+      "originalName": "1000261786.png",
+      "sourceSha256": "2b145d0c9b3ef69a289eb3b895b184cdb9f001f4a8497a0c33a022ab7aa9bcc3",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 14,
+          "sourceBands": [
+            [
+              0,
+              0,
+              2172,
+              362
+            ],
+            [
+              0,
+              362,
+              2172,
+              724
+            ]
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-slide-right.webp"
+        }
+      }
+    },
+    {
+      "id": "ground-slide-left",
+      "status": "selected",
+      "source": "sources/ground-slide-left.png",
+      "originalName": "1000261787.png",
+      "sourceSha256": "03d30641d3cc4a99dd9390f169c45270e65331c3ca694bf543e01daa0ea67e90",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "left": {
+          "frameCount": 14,
+          "sourceBands": [
+            [
+              0,
+              0,
+              2172,
+              362
+            ],
+            [
+              0,
+              362,
+              2172,
+              724
+            ]
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-slide-left.webp"
+        }
+      }
     }
   ]
 }

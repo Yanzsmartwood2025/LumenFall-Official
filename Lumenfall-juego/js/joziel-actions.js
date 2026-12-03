@@ -1,0 +1,102 @@
+export const ACTION_CLIPS = {
+    slide: { cols: 7, rows: 2, first: 3, fps: 14 },
+    melee: { cols: 8, fps: 14 },
+    lever: { cols: 8, fps: 13 },
+    'hurt-front': { cols: 9, fps: 13 },
+    'hurt-back': { cols: 10, fps: 14 },
+    charge: { cols: 8 },
+    crouch: { cols: 8 },
+};
+
+export function loadActionTextures(THREE, loader) {
+    return Object.fromEntries(Object.entries(ACTION_CLIPS).map(([name, { cols, rows = 1 }]) => {
+        const textures = ['right', 'left'].map(direction => {
+            const texture = loader.load(`assets/sprites/aligned/joziel-${name}-${direction}.webp`);
+            texture.minFilter = texture.magFilter = THREE.NearestFilter;
+            texture.generateMipmaps = false;
+            texture.repeat.set(1 / cols, 1 / rows);
+            return texture;
+        });
+        return [name, textures];
+    }));
+}
+
+export function actionTexture(textures, name, left, frame) {
+    const { cols, rows = 1 } = ACTION_CLIPS[name];
+    const texture = textures[name][Number(left)];
+    texture.offset.set(frame % cols / cols, (rows - 1 - Math.floor(frame / cols)) / rows);
+    return texture;
+}
+
+export function createSlideEffects(THREE, playerMesh) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext('2d');
+    const gradient = context.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gradient.addColorStop(0, '#fff');
+    gradient.addColorStop(.35, 'rgba(255,255,255,.55)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 32, 32);
+    const map = new THREE.CanvasTexture(canvas);
+    const group = new THREE.Group();
+    group.name = 'joziel-slide-vfx';
+    playerMesh.add(group);
+
+    function makeParticle(color, blending) {
+        const material = new THREE.SpriteMaterial({ map, color, blending, depthWrite: false, transparent: true });
+        const sprite = new THREE.Sprite(material);
+        sprite.visible = false;
+        group.add(sprite);
+        return sprite;
+    }
+    const flash = makeParticle(0xffffff, THREE.AdditiveBlending);
+    const dust = Array.from({ length: 6 }, () => ({
+        sprite: makeParticle(0xb6b1a8, THREE.NormalBlending), age: 1, worldX: 0, worldY: 0,
+    }));
+    let next = 0;
+    let untilPuff = 0;
+
+    return {
+        update(dt, contact) {
+            flash.visible = Boolean(contact);
+            if (contact) {
+                flash.position.set(contact.x, contact.y, .09);
+                flash.scale.set(.42, .15, 1);
+                flash.material.opacity = .65;
+                untilPuff -= dt;
+                if (untilPuff <= 0) {
+                    const puff = dust[next];
+                    next = (next + 1) % dust.length;
+                    puff.age = 0;
+                    puff.worldX = playerMesh.position.x + contact.x * playerMesh.scale.x;
+                    puff.worldY = playerMesh.position.y + contact.groundY * playerMesh.scale.y;
+                    puff.direction = contact.direction;
+                    untilPuff = .052;
+                }
+            } else {
+                untilPuff = 0;
+            }
+            for (const puff of dust) {
+                if (puff.age >= .36) continue;
+                puff.age += dt;
+                puff.sprite.visible = puff.age < .36;
+                puff.sprite.position.set(
+                    (puff.worldX - playerMesh.position.x) / playerMesh.scale.x - puff.direction * puff.age,
+                    (puff.worldY - playerMesh.position.y) / playerMesh.scale.y + .05 + puff.age * .95,
+                    .10,
+                );
+                puff.sprite.scale.set(.23 + puff.age, .14 + puff.age * .6, 1);
+                puff.sprite.material.opacity = Math.max(0, .34 * (1 - puff.age / .36));
+            }
+        },
+        reset() {
+            untilPuff = 0;
+            flash.visible = false;
+            for (const puff of dust) {
+                puff.age = 1;
+                puff.sprite.visible = false;
+            }
+        },
+    };
+}
