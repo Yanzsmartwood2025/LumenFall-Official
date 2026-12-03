@@ -4,11 +4,12 @@ import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
 
 export const DOOR_I_FIXTURE_X = { lever: 78.75, wood: DOOR_I_ROUTE.woodDoorX, iron: 75.8 };
 
-export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodDoorMap, ironDoorMap, fixtures }) {
+export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodMap, ironDoorMap, fixtures }) {
     const group = new THREE.Group();
     group.name = 'door-i-gate-passage';
     parent.add(group);
-    const oak = own(new THREE.MeshStandardMaterial({ map: woodDoorMap, color: 0xc6a995, roughness: .89, emissive: 0x180f0a }));
+    const oak = own(new THREE.MeshStandardMaterial({ map: woodMap, color: 0xc6a995, roughness: .89, emissive: 0x180f0a }));
+    const rope = own(new THREE.MeshStandardMaterial({ color: 0x88715b, roughness: .96, emissive: 0x211912 }));
     const iron = own(new THREE.MeshStandardMaterial({ map: ironDoorMap, color: 0x8d9398, roughness: .85, metalness: .29, emissive: 0x101418 }));
     const recess = own(new THREE.MeshBasicMaterial({ color: 0x10171c }));
     const box = (width, height, depth, x, y, z, material, node = group) => {
@@ -29,8 +30,48 @@ export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodDoorMa
         hinge.name = name;
         hinge.position.set(x - width / 2, y, z + .04);
         group.add(hinge);
-        box(width, height, .24, width / 2, height / 2, 0, material, hinge);
+        if (material === oak) buildWovenLeaf(hinge, width, height);
+        else box(width, height, .24, width / 2, height / 2, 0, material, hinge);
         return hinge;
+    }
+
+    function buildWovenLeaf(hinge, width, height) {
+        const staveCount = 7;
+        const stileWidth = .23;
+        const staveWidth = (width - 2 * stileWidth) / staveCount;
+        for (const x of [stileWidth / 2, width - stileWidth / 2]) {
+            box(stileWidth, height, .28, x, height / 2, 0, oak, hinge);
+        }
+        for (const y of [.15, height - .17]) {
+            box(width - .3, .28, .26, width / 2, y, .015, oak, hinge);
+        }
+        const staveGeometry = own(new THREE.BoxGeometry(staveWidth - .018, height - .38, .205));
+        const staves = new THREE.InstancedMesh(staveGeometry, oak, staveCount);
+        const pose = new THREE.Object3D();
+        for (let i = 0; i < staveCount; i++) {
+            pose.position.set(stileWidth + (i + .5) * staveWidth, height * .5, Math.sin(i * 5) * .013);
+            pose.rotation.z = Math.sin(i * 3.1) * .023;
+            pose.updateMatrix();
+            staves.setMatrixAt(i, pose.matrix);
+            staves.setColorAt(i, new THREE.Color().setScalar(.78 + .21 * ((i * 3) % 7) / 6));
+        }
+        hinge.add(staves);
+        // Two strands per band pass in opposite directions through the staves.
+        for (const y of [height * .30, height * .64, height * .79]) {
+            for (const strand of [-1, 1]) {
+                const knots = Array.from({ length: staveCount + 2 }, (_, i) => {
+                    const x = i === 0 ? .09 : i === staveCount + 1 ? width - .09 : stileWidth + (i - .5) * staveWidth;
+                    const paired = strand * (i % 2 ? 1 : -1);
+                    return new THREE.Vector3(x, y + paired * .05, .125 + paired * .034);
+                });
+                const braid = new THREE.CatmullRomCurve3(knots);
+                const thread = new THREE.Mesh(own(new THREE.TubeGeometry(braid, 36, .045, 5, false)), rope);
+                hinge.add(thread);
+            }
+        }
+        const ring = new THREE.Mesh(own(new THREE.TorusGeometry(.15, .033, 5, 12)), iron);
+        ring.position.set(width - .40, height * .50, .19);
+        hinge.add(ring);
     }
 
     const doorX = DOOR_I_FIXTURE_X.wood;

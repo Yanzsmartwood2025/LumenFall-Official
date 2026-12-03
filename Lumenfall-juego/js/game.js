@@ -247,7 +247,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             });
         }
 
-        const chargeVoiceLoop = { start: 1.52, end: 2.56 };
+        const chargeVoiceLoop = { start: 1.56, end: 2.0106875 };
 
         function playAudio(name, loop = false, playbackRate = 1.0, volume = 0.8, startOffset = 0, loopRegion = null) {
             if (!audioBuffers[name]) return;
@@ -2074,7 +2074,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['fireball_cast', 'assets/audio/characters/joziel/fireball_cast.mp3'],
             ['fireball_impact', 'assets/audio/characters/joziel/fireball_impact.mp3'],
             ['charge', 'assets/audio/characters/joziel/charge.mp3'],
-            ['charge_voice', 'assets/audio/characters/joziel/charge-voice-continuous.ogg'],
+            ['charge_voice', 'assets/audio/characters/joziel/charge-voice-held.ogg'],
             ['charge_voice_release', 'assets/audio/characters/joziel/charge-voice-release.ogg'],
             ['fragment_travel', 'assets/audio/sfx/fragment-travel.ogg?v=dark'],
             ['fragment_arrival', 'assets/audio/sfx/fragment-arrival.ogg?v=dark'],

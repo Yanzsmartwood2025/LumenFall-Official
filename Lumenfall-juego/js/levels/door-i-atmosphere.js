@@ -276,7 +276,6 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
     const ravine = buildDoorIRavine(THREE, group, own, {
         laneZ, forestMap: texture(ART + 'ravine-forest.webp'), stone, fixtures,
         woodMap: texture(ART + 'wet-bridge-timber.webp'),
-        woodDoorMap: texture(ART + 'oak-passage-door.webp'),
         ironDoorMap: texture(ART + 'iron-passage-door.webp')
     });
     const waterLevel = -2.10;

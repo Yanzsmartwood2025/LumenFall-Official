@@ -2,7 +2,7 @@ import { buildDoorIPassage } from './door-i-passage.js';
 import { DOOR_I_ROUTE } from './door-i-map.js';
 import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
 
-export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, woodMap, woodDoorMap, ironDoorMap, stone, fixtures }) {
+export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, woodMap, ironDoorMap, stone, fixtures }) {
     const { bridgeStart, bridgeEnd, terraceStart, end } = DOOR_I_ROUTE;
     const group = new THREE.Group();
     group.name = 'door-i-ravine';
@@ -102,7 +102,7 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, woodMap
     grassGeometry.computeVertexNormals();
     mesh(grassGeometry, grass, 0, 0, 0);
 
-    const passage = buildDoorIPassage(THREE, group, own, { laneZ, stone, woodDoorMap, ironDoorMap, fixtures });
+    const passage = buildDoorIPassage(THREE, group, own, { laneZ, stone, woodMap, ironDoorMap, fixtures });
     return {
         actionAt: passage.actionAt,
         update(dt, view, flash) {
