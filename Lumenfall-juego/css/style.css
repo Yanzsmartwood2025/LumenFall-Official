@@ -399,6 +399,13 @@ html, body {
         .right-controls {
             display: flex;
             gap: 15px;
+            touch-action: none;
+            -webkit-touch-callout: none;
+        }
+
+        .right-controls .control-btn img {
+            pointer-events: none;
+            -webkit-user-drag: none;
         }
 
         .control-btn {

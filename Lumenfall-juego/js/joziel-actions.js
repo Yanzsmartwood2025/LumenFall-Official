@@ -4,17 +4,17 @@ export const ACTION_CLIPS = {
     crawl: { cols: 9 },
     'double-jump': { cols: 8, fps: 16 },
     lever: { cols: 8, fps: 13 },
-    'hurt-front': { cols: 9, fps: 7 },
-    'hurt-back': { cols: 10, fps: 7 },
+    'hurt-front': { cols: 9, fps: 11 },
+    'hurt-back': { cols: 10, fps: 12 },
     charge: { cols: 8 },
     crouch: { cols: 8 },
     'idle-gesture': { cols: 8 },
 };
 
 export const MELEE_STAGES = [
-    { first: 0, last: 3, impact: 2 },
-    { first: 4, last: 5, impact: 5 },
-    { first: 6, last: 7, impact: 6 },
+    { first: 0, last: 3, impact: 2, right: [139, 106], left: [48, 104], damage: .4375, reach: 2.75 },
+    { first: 4, last: 5, impact: 5, right: [142, 101], left: [51, 102], damage: .5, reach: 2.8 },
+    { first: 6, last: 7, impact: 6, right: [149, 107], left: [43, 105], damage: .625, reach: 3.05 },
 ];
 
 export const CHARGE_POSE = 6;
@@ -116,6 +116,103 @@ export function createSlideEffects(THREE, playerMesh) {
             for (const puff of dust) {
                 puff.age = 1;
                 puff.sprite.visible = false;
+            }
+        },
+    };
+}
+
+export function createCombatEffects(THREE, playerMesh) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 96;
+    const context = canvas.getContext('2d');
+    context.lineCap = 'round';
+    context.strokeStyle = '#effaff';
+    context.shadowColor = '#bceaff';
+    context.shadowBlur = 9;
+    context.lineWidth = 2.5;
+    context.beginPath();
+    context.moveTo(26, 20);
+    context.bezierCurveTo(52, 16, 78, 43, 71, 54);
+    context.bezierCurveTo(65, 66, 44, 76, 27, 74);
+    context.stroke();
+    const waveMap = new THREE.CanvasTexture(canvas);
+
+    const glow = document.createElement('canvas');
+    glow.width = glow.height = 64;
+    const glowContext = glow.getContext('2d');
+    const gradient = glowContext.createRadialGradient(32, 32, 0, 32, 32, 31);
+    gradient.addColorStop(0, 'rgba(255,255,255,.94)');
+    gradient.addColorStop(.3, 'rgba(255,255,255,.55)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    glowContext.fillStyle = gradient;
+    glowContext.fillRect(0, 0, 64, 64);
+    const glowMap = new THREE.CanvasTexture(glow);
+
+    function sprite(map) {
+        const material = new THREE.SpriteMaterial({
+            map, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+        });
+        const result = new THREE.Sprite(material);
+        result.visible = false;
+        playerMesh.add(result);
+        return result;
+    }
+
+    const waves = Array.from({ length: 3 }, () => ({ arc: sprite(waveMap), spark: sprite(glowMap), life: 0 }));
+    const pickup = sprite(glowMap);
+    let pickupLife = 0;
+    let cursor = 0;
+    return {
+        strike(x, y, facing, low = false) {
+            const wave = waves[cursor];
+            cursor = (cursor + 1) % waves.length;
+            wave.x = x;
+            wave.y = y;
+            wave.facing = facing;
+            wave.low = low;
+            wave.life = low ? .17 : .21;
+            wave.arc.material.rotation = facing < 0 ? Math.PI : 0;
+            wave.arc.position.set(x, y, .22);
+            wave.spark.position.set(x, y, .24);
+            wave.arc.scale.set(.48, low ? .28 : .65, 1);
+            wave.spark.scale.setScalar(.48);
+            wave.arc.material.opacity = .88;
+            wave.spark.material.opacity = .85;
+            wave.arc.visible = wave.spark.visible = true;
+        },
+        collect(color) {
+            pickup.material.color.setHex(color);
+            pickup.position.set(0, 1.4, .23);
+            pickup.scale.setScalar(.8);
+            pickup.material.opacity = .58;
+            pickup.visible = true;
+            pickupLife = .18;
+        },
+        update(dt) {
+            for (const wave of waves) {
+                if (wave.life <= 0) continue;
+                wave.life -= dt;
+                const remaining = Math.max(0, wave.life / (wave.low ? .17 : .21));
+                const t = 1 - remaining;
+                wave.arc.position.x = wave.x + wave.facing * t * (wave.low ? .53 : .9);
+                wave.arc.scale.set(.48 + t * .78, (wave.low ? .28 : .65) + t * .36, 1);
+                wave.arc.material.opacity = .9 * remaining;
+                wave.spark.material.opacity = remaining ** 3;
+                wave.arc.visible = wave.spark.visible = remaining > 0;
+            }
+            if (pickupLife <= 0) return;
+            pickupLife -= dt;
+            const remaining = Math.max(0, pickupLife / .18);
+            pickup.material.opacity = .58 * remaining;
+            pickup.scale.setScalar(.8 + (1 - remaining) * .65);
+            pickup.visible = remaining > 0;
+        },
+        reset() {
+            pickupLife = 0;
+            pickup.visible = false;
+            for (const wave of waves) {
+                wave.life = 0;
+                wave.arc.visible = wave.spark.visible = false;
             }
         },
     };

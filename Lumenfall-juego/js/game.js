@@ -7,7 +7,7 @@ import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable,
 import { DOOR_I_INTERIORS } from './levels/door-i-interiors.js';
 import { buildDoorIInterior } from './levels/build-door-i-interior.js';
 import { terrainPreview } from './levels/door-i-preview.js';
-import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects } from './joziel-actions.js?v=2';
+import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects, createCombatEffects } from './joziel-actions.js?v=3';
 
 let modularTerrain = null;
 let doorIAtmosphere = null;
@@ -2047,6 +2047,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['fireball_cast', 'assets/audio/characters/joziel/fireball_cast.mp3'],
             ['fireball_impact', 'assets/audio/characters/joziel/fireball_impact.mp3'],
             ['charge', 'assets/audio/characters/joziel/charge.mp3'],
+            ['charge_voice', 'assets/audio/characters/joziel/charge_voice.ogg'],
+            ['melee_impact', 'assets/audio/characters/joziel/melee_impact.ogg'],
             ['hurt', 'assets/audio/characters/joziel/hurt.mp3'],
             ['attack_voice', 'assets/audio/characters/joziel/attack_voice.mp3'],
             ['thunder_strike', 'assets/audio/sfx/thunder_strike.mp3'],
@@ -2484,6 +2486,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         let chargePointer = null;
+        const actionControls = document.querySelector('.right-controls');
+        actionControls?.addEventListener('contextmenu', event => event.preventDefault());
+        actionControls?.addEventListener('dragstart', event => event.preventDefault());
         btnAttack?.addEventListener('pointerdown', event => {
             if (isGamepadModeActive || isPaused || event.button !== 0 || chargePointer !== null) return;
             event.preventDefault();
@@ -2521,11 +2526,21 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) clearHeldControls();
         });
-        btnMelee?.addEventListener('click', () => {
-            if (!isGamepadModeActive && player?.startAction('melee')) {
-                btnMelee.classList.add('pressed');
-                setTimeout(() => btnMelee.classList.remove('pressed'), 140);
+        let meleePulseTimer;
+        function strikeFromControl() {
+            if (isGamepadModeActive || !player?.startAction('melee')) return;
+            btnMelee.classList.add('pressed');
+            clearTimeout(meleePulseTimer);
+            meleePulseTimer = setTimeout(() => btnMelee.classList.remove('pressed'), 140);
+        }
+        btnMelee?.addEventListener('pointerdown', event => {
+            if (event.button === 0) {
+                event.preventDefault();
+                strikeFromControl();
             }
+        });
+        btnMelee?.addEventListener('click', event => {
+            if (event.detail === 0) strikeFromControl();
         });
         function fireFromControl() {
             if (isPaused || isGamepadModeActive || !player) return;
@@ -2927,6 +2942,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 this.mesh = new THREE.Mesh(playerGeometry, playerMaterial);
                 this.slideEffects = createSlideEffects(THREE, this.mesh);
+                this.combatEffects = createCombatEffects(THREE, this.mesh);
                 this.action = null;
                 this.slideHeld = false;
                 this.airJumpAvailable = false;
@@ -2954,21 +2970,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.floorLight = new THREE.PointLight(0x00FFFF, 2.0, 15);
         this.floorLight.position.set(0, 0.1, 0);
                 this.mesh.add(this.floorLight);
-
-                // Additive Flash Overlay
-                const flashMat = new THREE.MeshBasicMaterial({
-                    map: null,
-                    color: 0xffffff,
-                    transparent: true,
-                    blending: THREE.AdditiveBlending,
-                    opacity: 0,
-                    side: THREE.DoubleSide,
-                    depthWrite: false
-                });
-                this.flashMesh = new THREE.Mesh(playerGeometry, flashMat);
-                this.flashMesh.position.set(0, 0, 0.01); // Just in front
-                this.flashMesh.visible = false;
-                this.mesh.add(this.flashMesh);
 
                 // --- NEW AURA VFX ---
                 this.auraTexture = textureLoader.load(assetUrls.chargingAura);
@@ -3010,9 +3011,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             this.gestureFrame = -1;
             this.pendingShot = null;
 
-            // Flash State (Impact)
-            this.flashTimer = 0;
-
             // Suction Particles for Loop Phase
             this.suctionParticles = new ImpactParticleSystem(scene, this.mesh.position); // Reusing logic or creating simplified?
             // Actually ImpactParticleSystem is an explosion. We need implosion.
@@ -3045,7 +3043,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
 
                 this.isInvincible = false;
-                this.invincibilityDuration = 2.0;
+                this.invincibilityDuration = 3;
                 this.invincibilityTimer = 0;
                 this.isAbsorbing = false;
                 this.hasPlayedIdleIntro = false;
@@ -3102,17 +3100,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
 
             triggerImpactFlash(type) {
-                // Determine color
-                let color = 0xffffff;
-                if (type === 'health') color = 0x00ff00; // Green
-                else if (type === 'power') color = 0x00aaff; // Cyan
-                else if (type === 'soul') color = 0xaa00ff; // Purple
-
-                // Apply Flash
-                this.flashMesh.material.color.setHex(color);
-                this.flashMesh.material.opacity = 0.8;
-                this.flashMesh.visible = true;
-                this.flashTimer = 0.15; // 150ms flash
+                this.combatEffects.collect(type === 'health' ? 0x54ff7c : type === 'power' ? 0x55cfff : 0xb064ff);
             }
 
         createSuctionParticles() {
@@ -3286,7 +3274,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             startAction(name, onContact) {
                 if (name === 'melee' && this.action?.name === 'melee' && !isPaused) {
-                    if (this.action.stage >= MELEE_STAGES.length - 1 || this.action.frame < MELEE_STAGES[this.action.stage].impact - 1) return false;
+                    if (this.action.stage >= MELEE_STAGES.length - 1 || this.action.queued) return false;
                     this.action.queued = true;
                     return true;
                 }
@@ -3304,33 +3292,49 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             cancelAction() {
                 this.action = null;
                 this.slideEffects.reset();
+                this.combatEffects.reset();
                 this.currentFrame = -1;
                 this.lastFrameTime = 0;
                 this.currentState = this.isGrounded ? 'idle' : 'jumping';
             }
 
-            hitWithMelee(damaged = null, range = 2.25) {
+            hitWithMelee({ damage, reach, height = 1.45, hitEnemies = null }) {
                 const position = this.mesh.position;
                 const direction = this.isFacingLeft ? -1 : 1;
-                const enemy = [...allSimpleEnemies, ...allEnemiesX1]
-                    .filter(candidate => {
-                        if (!candidate.isAlive || candidate.isDying || damaged?.has(candidate)) return false;
-                        const offset = candidate.mesh.position;
-                        return (offset.x - position.x) * direction >= 0 && Math.abs(offset.x - position.x) <= range
-                            && Math.abs(offset.y - position.y) <= 1.45 && Math.abs(offset.z - position.z) <= 1.5;
-                    })
-                    .sort((a, b) => Math.abs(a.mesh.position.x - position.x) - Math.abs(b.mesh.position.x - position.x))[0];
-                if (enemy) {
-                    damaged?.add(enemy);
-                    enemy.takeHit();
-                    vibrateGamepad(55, .35, .35);
+                const layout = modularLayout();
+                let closest = reach;
+                let enemy = null;
+                for (const enemies of [allSimpleEnemies, allEnemiesX1]) {
+                    for (const candidate of enemies) {
+                        if (!candidate.isAlive || candidate.isDying || hitEnemies?.has(candidate)) continue;
+                        const target = candidate.mesh.position;
+                        const distance = (target.x - position.x) * direction;
+                        if (distance < -.12 || distance > closest
+                            || Math.abs(target.y - position.y) > height || Math.abs(target.z - position.z) > 1.5) continue;
+                        if (layout && traceDoorITerrain(position.x, position.y, target.x, target.y, 0, layout) !== null) continue;
+                        closest = distance;
+                        enemy = candidate;
+                    }
                 }
+                if (!enemy) return;
+                hitEnemies?.add(enemy);
+                enemy.takeHit(damage);
+                playAudio('melee_impact', false, damage >= .6 ? .91 : 1.06, .66);
+                vibrateGamepad(55, .35, .35);
+            }
+
+            launchMeleeWave(stage) {
+                const facing = this.isFacingLeft ? -1 : 1;
+                const [x, y] = this.isFacingLeft ? stage.left : stage.right;
+                this.combatEffects.strike((x / 192 - .5) * CHARACTER_SPRITE_WIDTH,
+                    (1 - y / 192) * CHARACTER_SPRITE_HEIGHT - GAMEPLAY_LANE_FOOT_Y / PLAYER_SCALE, facing);
+                playAudio('attack_voice', false, stage.damage >= .6 ? .92 : 1.05, .26);
+                this.hitWithMelee(stage);
             }
 
             showActionFrame(name, frame) {
                 const texture = actionTexture(this.actionTextures, name, this.isFacingLeft, frame);
                 this.standardMaterial.map = texture;
-                if (this.flashMesh.visible) this.flashMesh.material.map = texture;
             }
 
             updateAction(deltaTime) {
@@ -3353,7 +3357,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (frame !== action.frame) {
                     this.showActionFrame(action.name, frame);
                     if (action.name === 'lever' && action.frame < 4 && frame >= 4) action.onContact?.();
-                    if (stage && action.frame < stage.impact && frame >= stage.impact) this.hitWithMelee();
+                    if (stage && action.frame < stage.impact && frame >= stage.impact) this.launchMeleeWave(stage);
                     action.frame = frame;
                 }
                 action.time += deltaTime;
@@ -3375,7 +3379,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     if (this.chargingState === 'none' || this.chargingState === 'end') {
                         this.chargingState = 'start';
                         this.chargeTime = 0;
-                        playAudio('charge', true, .96, 4);
+                        playAudio('charge', true, .96, .82);
+                        playAudio('charge_voice', false, .97, .88);
                         vibrateGamepad(100, .55, .55);
                     }
                     this.chargeTime += deltaTime;
@@ -3477,26 +3482,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.isAbsorbing = controls.attackHeld && this.abilities.energy;
 
                 if (this.isInvincible) {
-                    this.invincibilityTimer -= deltaTime;
-                    this.mesh.material.opacity = (Math.floor(this.invincibilityTimer * 10) % 2 === 0) ? 0.5 : 1.0;
-                    if (this.invincibilityTimer <= 0) {
-                        this.isInvincible = false;
-                        this.mesh.material.opacity = 1.0;
-                    }
+                    const recovering = this.action?.name.startsWith('hurt-');
+                    if (!recovering) this.invincibilityTimer = Math.max(0, this.invincibilityTimer - deltaTime);
+                    this.isInvincible = this.invincibilityTimer > 0;
+                    const blink = recovering || this.invincibilityTimer > this.invincibilityDuration - .42;
+                    this.mesh.material.opacity = blink && Math.floor(performance.now() / 90) % 2 ? .56 : 1;
                 }
 
-                // Handle Flash Timer
-                if (this.flashTimer > 0) {
-                    this.flashTimer -= deltaTime;
-                    if (this.flashTimer <= 0) {
-                        this.flashMesh.visible = false;
-                        this.flashMesh.material.opacity = 0;
-                    } else {
-                        // Fade out
-                        this.flashMesh.material.opacity = (this.flashTimer / 0.15) * 0.8;
-                    }
-                }
-
+                this.combatEffects.update(deltaTime);
                 if (this.shootCooldown > 0) {
                     this.shootCooldown -= deltaTime;
                 }
@@ -3700,7 +3693,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     direction: this.isFacingLeft ? -1 : 1,
                     groundY,
                 });
-                if (boot) this.hitWithMelee(action.damaged, 2.45);
+                if (boot) {
+                    const facing = this.isFacingLeft ? -1 : 1;
+                    if (!action.bootWave) {
+                        action.bootWave = true;
+                        this.combatEffects.strike((boot[0] / 192 - .5) * CHARACTER_SPRITE_WIDTH,
+                            groundY + (1 - boot[1] / 192) * CHARACTER_SPRITE_HEIGHT, facing, true);
+                    }
+                    this.hitWithMelee({ damage: .3125, reach: 2.55, height: .9, hitEnemies: action.damaged });
+                }
                 const breathing = this.currentState === 'charging' && this.chargingState === 'loop';
                 this.mesh.scale.y = PLAYER_SCALE * (breathing ? 1 + .009 * Math.sin(this.chargeTime * 6) : 1);
                 if (this.currentState !== 'idle' && this.idleTimer > 0) {
@@ -3838,7 +3839,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     (rows - 1 - Math.floor(this.currentFrame / cols)) / rows);
                 this.mesh.material = this.standardMaterial;
                 this.standardMaterial.map = texture;
-                if (this.flashMesh.visible) this.flashMesh.material.map = texture;
                 if (finished) {
                     this.currentState = this.isGrounded ? 'idle' : 'jumping';
                     this.currentSequenceIndex = -1;
@@ -3886,7 +3886,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Control Point for Curve (Random arc)
                 const dx = this.targetScreen.x - this.startScreen.x;
                 const dy = this.targetScreen.y - this.startScreen.y;
-                const dist = Math.sqrt(dx*dx + dy*dy);
+                const dist = Math.hypot(dx, dy) || 1;
 
                 // Normal vector (-dy, dx)
                 const nx = -dy / dist;
@@ -3934,9 +3934,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.glow.style.width = '32px';
                 this.glow.style.height = '32px';
                 this.glow.style.borderRadius = '50%';
-                this.glow.style.backgroundColor = '#ffffff'; // White core
-                this.glow.style.boxShadow = `0 0 15px ${glowColor}, 0 0 30px ${glowColor}`; // Strong glow
-                this.glow.style.opacity = '0.8';
+                this.glow.style.background = `radial-gradient(circle, ${glowColor}75 0%, ${glowColor}35 33%, transparent 73%)`;
                 this.container.appendChild(this.glow);
 
                 // 2. Animated Sprite Foreground
@@ -3947,7 +3945,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.sprite.style.transform = 'translate(-50%, -50%)';
                 this.sprite.style.width = '38px';
                 this.sprite.style.height = '38px';
-                this.sprite.style.mixBlendMode = 'screen';
                 this.sprite.style.backgroundImage = `url('${spriteUrl}')`;
                 this.sprite.style.backgroundSize = '600% 200%'; // 6 cols, 2 rows
                 this.sprite.style.backgroundRepeat = 'no-repeat';
@@ -3959,7 +3956,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Animation State
                 this.frameTimer = 0;
                 this.currentFrame = 0;
-                this.totalFrames = 11;
+                this.totalFrames = 10;
                 this.cols = 6;
                 this.rows = 2;
                 this.updateSpriteFrame();
@@ -4974,9 +4971,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
-            takeHit() {
+            takeHit(damage = 1) {
                 if (!this.isAlive) return;
-                this.hitCount++;
+                this.hitCount += damage;
                 const dist = player ? Math.abs(this.mesh.position.x - player.mesh.position.x) : 10;
                 this.playScopedSound('enemy1_impact', 0.96 + Math.random() * 0.08, 0.55, dist);
 
@@ -5281,9 +5278,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 updateAnimation(10, this.runTexture);
             }
 
-            takeHit() {
+            takeHit(damage = 1) {
                 if (!this.isAlive || this.isDying) return;
-                this.health--;
+                this.health -= damage;
 
                 const dist = player ? Math.abs(this.mesh.position.x - player.mesh.position.x) : 10;
                 this.playScopedSound('enemy1_impact', 0.96 + Math.random() * 0.08, 0.55, dist);
@@ -6311,12 +6308,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // 6 cols, 2 rows
                 this.cols = 6;
                 this.rows = 2;
-                this.totalFrames = 11;
+                this.totalFrames = 10;
                 this.texture.repeat.set(1 / this.cols, 1 / this.rows);
 
                 const material = new THREE.MeshBasicMaterial({
                     map: this.texture,
                     transparent: true,
+                    alphaTest: .025,
                     blending: THREE.AdditiveBlending,
                     depthWrite: false,
                     side: THREE.DoubleSide
@@ -6474,6 +6472,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (player) player.triggerImpactFlash(this.type);
 
                 this.scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
+                this.texture.dispose();
                 const index = allPowerUps.indexOf(this);
                 if (index > -1) allPowerUps.splice(index, 1);
 
