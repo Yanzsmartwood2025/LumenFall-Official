@@ -1969,6 +1969,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             });
 
+            btnAttack?.setAttribute('aria-label', lang.attack);
+            btnShoot?.setAttribute('aria-label', lang.shoot);
+            btnMelee?.setAttribute('aria-label', lang.melee);
+
             gamepadToggleButton.textContent = isGamepadModeActive
                 ? lang.deactivateGamepad
                 : lang.activateGamepad;
@@ -2494,6 +2498,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 handleAttackPressEnd();
             });
         }
+        btnAttack?.addEventListener('keydown', event => {
+            if (event.code !== 'Space' && event.code !== 'Enter') return;
+            event.preventDefault();
+            if (!event.repeat && !isGamepadModeActive && chargePointer === null) handleAttackPressStart();
+        });
+        btnAttack?.addEventListener('keyup', event => {
+            if (event.code !== 'Space' && event.code !== 'Enter') return;
+            event.preventDefault();
+            if (!isGamepadModeActive && chargePointer === null) handleAttackPressEnd();
+        });
+        btnAttack?.addEventListener('blur', () => {
+            if (!isGamepadModeActive && chargePointer === null) handleAttackPressEnd();
+        });
         function clearHeldControls() {
             keysHeld.clear();
             chargePointer = null;
@@ -2510,39 +2527,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 setTimeout(() => btnMelee.classList.remove('pressed'), 140);
             }
         });
-        if (btnShoot) {
-            btnShoot.addEventListener('mousedown', () => {
-                if(!isPaused && !isGamepadModeActive) {
-                    player.shoot(joyVector);
-                    btnShoot.classList.add('button-active-aura');
-                    btnShoot.classList.add('pressed');
-
-                    setTimeout(() => {
-                        if (btnShoot) {
-                            btnShoot.classList.remove('button-active-aura');
-                            btnShoot.classList.remove('pressed');
-                        }
-                    }, 200);
-                }
-            });
-
-            btnShoot.addEventListener('touchstart', (e) => {
-                if(!isPaused && !isGamepadModeActive) {
-                    e.preventDefault();
-                    player.shoot(joyVector);
-                    btnShoot.classList.add('button-active-aura');
-                    btnShoot.classList.add('pressed');
-
-                    setTimeout(() => {
-                        if (btnShoot) {
-                            btnShoot.classList.remove('button-active-aura');
-                            btnShoot.classList.remove('pressed');
-                        }
-                    }, 200);
-                }
-            }, { passive: false });
+        function fireFromControl() {
+            if (isPaused || isGamepadModeActive || !player) return;
+            player.shoot(joyVector);
+            btnShoot.classList.add('button-active-aura', 'pressed');
+            setTimeout(() => btnShoot.classList.remove('button-active-aura', 'pressed'), 200);
         }
 
+        btnShoot?.addEventListener('pointerdown', event => {
+            if (event.button === 0) fireFromControl();
+        });
+        btnShoot?.addEventListener('click', event => {
+            if (event.detail === 0) fireFromControl();
+        });
 
         if (startButton) {
             startButton.addEventListener('click', () => {
@@ -2627,6 +2624,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 isPaused ? resumeGame() : pauseGame();
                 return;
             }
+            if ((e.code === 'Space' || e.code === 'Enter') && e.target?.closest?.('.control-btn')) return;
             if (player && !isPaused && !window.isCinematic && !isTransitioning && !doorIMap.open
                 && !e.target?.matches?.('input, select, textarea, [contenteditable]')) {
                 if (movementKeys.has(e.code) || e.code === 'KeyC') {

@@ -418,11 +418,7 @@ html, body {
             transition: transform 0.1s;
             box-shadow: none;
             backdrop-filter: none;
-            padding-top: 5px;
-        }
-
-        #btn-melee {
-            padding-inline: 0;
+            padding: 0;
             touch-action: manipulation;
         }
 
@@ -496,16 +492,6 @@ html, body {
             background-color: transparent;
             transform: scale(0.95);
             filter: brightness(1.5) drop-shadow(0 0 5px #00ffff);
-        }
-
-        /* Estilo para el texto debajo de los botones */
-        .control-btn span {
-            position: relative;
-            z-index: 2;
-            font-size: 2.5vmin; /* Texto que se adapta */
-            margin-top: 5px;
-            color: white;
-            text-shadow: 1px 1px 3px #000; /* Sombra para que se lea bien */
         }
 
         #intro-screen {
