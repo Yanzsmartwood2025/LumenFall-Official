@@ -418,21 +418,13 @@ html, body {
             transition: transform 0.1s;
             box-shadow: none;
             backdrop-filter: none;
-            padding-top: 5px;
+            padding: 0;
+            touch-action: manipulation;
         }
 
-        #btn-melee {
-            align-self: center;
-            width: max-content;
-            height: 38px;
-            border: 1px solid #486477;
-            border-radius: 5px;
-            padding: 0 9px;
-            background: #111c24;
-            color: #e7f5ff;
-            font: inherit;
-            font-size: clamp(11px, 2.4vmin, 14px);
-            touch-action: manipulation;
+        #btn-melee img {
+            width: 66%;
+            height: 66%;
         }
 
         .control-btn img {
@@ -500,16 +492,6 @@ html, body {
             background-color: transparent;
             transform: scale(0.95);
             filter: brightness(1.5) drop-shadow(0 0 5px #00ffff);
-        }
-
-        /* Estilo para el texto debajo de los botones */
-        .control-btn span {
-            position: relative;
-            z-index: 2;
-            font-size: 2.5vmin; /* Texto que se adapta */
-            margin-top: 5px;
-            color: white;
-            text-shadow: 1px 1px 3px #000; /* Sombra para que se lea bien */
         }
 
         #intro-screen {

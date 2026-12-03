@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter&family=Creepster&family=Press+Start+2P&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=action-icons">
 
     <!-- PWA Configuration -->
     <link rel="manifest" href="manifest.json">
@@ -75,17 +75,17 @@
                 <div id="joystick-knob"></div>
             </div>
             <div class="right-controls">
-                <button id="btn-melee" class="control-btn" type="button" data-translate-key="melee">Golpear</button>
-                <div id="btn-shoot" class="control-btn">
-                     <img src="assets/ui/icons/fuego-de-botones-1.png" alt="Shoot">
-                     <span data-translate-key="shoot">Disparar</span>
-                </div>
-                <div id="btn-attack" class="control-btn">
-                    <div class="flame-ring">
-                        <img src="assets/ui/icons/carga-de-botones-transparente.png" alt="Charge">
-                    </div>
-                    <span data-translate-key="attack">Atacar</span>
-                </div>
+                <button id="btn-attack" class="control-btn" type="button" aria-label="Recargar">
+                    <span class="flame-ring">
+                        <img src="assets/ui/icons/carga-de-botones-transparente.png" alt="" draggable="false">
+                    </span>
+                </button>
+                <button id="btn-shoot" class="control-btn" type="button" aria-label="Disparar">
+                    <img src="assets/ui/icons/fuego-de-botones-1.png" alt="" draggable="false">
+                </button>
+                <button id="btn-melee" class="control-btn" type="button" aria-label="Golpear">
+                    <img src="assets/ui/icons/joziel-melee.webp" alt="" draggable="false">
+                </button>
             </div>
         </div>
         <div id="dialogue-box"></div>
@@ -213,7 +213,7 @@
         });
     </script>
 
-    <script type="module" src="js/game.js?v=idle_slow_v2"></script>
+    <script type="module" src="js/game.js?v=joziel-actions-v3"></script>
 
     <div id="rotate-device-overlay">
         <div class="rotate-device-message" data-translate-key="rotateDevice">

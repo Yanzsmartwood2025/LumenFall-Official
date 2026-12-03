@@ -107,6 +107,13 @@ function columnsFor(layout) {
 }
 function columnAt(x,layout=DOOR_I){const cs=columnsFor(layout);return cs.find((s,i)=>x>=s.x0&&(x<s.x1||i===cs.length-1&&x<=s.x1))||null;}
 export function groundAt(x,layout=DOOR_I){return columnAt(x,layout)?.y??null;}
+// Ceiling y is expressed in the same world coordinates as the foot pivot.
+export function hasHeadroom(layout, x, feetY, height, radius, previousX = x) {
+  const left = Math.min(x, previousX) - radius;
+  const right = Math.max(x, previousX) + radius;
+  return !layout?.ceilings?.some(ceiling => right > ceiling.x0 && left < ceiling.x1
+    && feetY < ceiling.y && feetY + height > ceiling.y);
+}
 export function resolveFeet({oldX,oldY,x,y,grounded,velocityY,radius=.65},layout=DOOR_I){
  const cols=columnsFor(layout);
  x=Math.max(layout.minX+radius,Math.min(layout.maxX-radius,x));

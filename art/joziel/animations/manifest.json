@@ -395,6 +395,76 @@
           "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-slide-left.webp"
         }
       }
+    },
+    {
+      "id": "crawl",
+      "status": "selected",
+      "source": "sources/crawl.png",
+      "sourceSha256": "90dd3ef516641d164733e6ee254a743897109d734b05cab0585b3824c87738fc",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 9,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-crawl-right.webp"
+        },
+        "left": {
+          "frameCount": 9,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-crawl-left.webp"
+        }
+      }
+    },
+    {
+      "id": "double-jump",
+      "status": "selected",
+      "source": "sources/double-jump.png",
+      "sourceSha256": "ff41383b7230a76284e3e6a2728bfcf699ca1eb608cf0bd273830d6a89ba26e9",
+      "sourceSize": [
+        2172,
+        724
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            0,
+            2172,
+            362
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-double-jump-right.webp"
+        },
+        "left": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            362,
+            2172,
+            724
+          ],
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-double-jump-left.webp"
+        }
+      }
     }
-  ]
+  ],
+  "uiAssets": {
+    "meleeIcon": {
+      "source": "sources/melee-icon.png",
+      "gameAsset": "../../../Lumenfall-juego/assets/ui/icons/joziel-melee.webp"
+    }
+  }
 }

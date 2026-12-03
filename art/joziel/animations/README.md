@@ -1,6 +1,6 @@
 # Animaciones de Joziel
 
-Material de arte para la integración de animaciones. Las doce hojas PNG de `sources/` conservan los bytes recibidos. Los WebP de `atlases/` se exportaron con transparencia y compresión sin pérdida. `manifest.json` indica las rutas, la dirección, el número de cuadros y la huella SHA-256 de cada original.
+Material de arte para la integración de animaciones. Las catorce hojas PNG de `sources/` conservan los bytes recibidos. Los WebP de `atlases/` se exportaron con transparencia y compresión sin pérdida. `manifest.json` indica las rutas, la dirección, el número de cuadros y la huella SHA-256 de cada original.
 
 | Original | Animación | Cuadros por dirección | Uso previsto |
 | --- | --- | --- | --- |
@@ -39,3 +39,29 @@ Los WebP de [sprites alineados](../../../Lumenfall-juego/assets/sprites/aligned)
 - **Palanca**. Interactúa frente a la palanca. El pestillo cambia en el cuadro del tirón.
 - **Daño**. La procedencia del golpe elige una caída de espaldas o de boca abajo.
 - **Recarga**. Mantén Recargar estando quieta. La animación conserva el perfil en el que estaba mirando Joziel.
+
+## Catálogo de integración de Joziel
+
+Los atlas de personaje usan celdas RGBA de 192 × 192 px y hojas propias por lado. Los recortes conservan la escala de los originales. Los efectos se ejecutan por separado de los sprites.
+
+| Acción | Hoja o prefijo en `assets/sprites/aligned` | Cuadros por lado | Activación y transición |
+|---|---|---|---|
+| Reposo y respiración | `joziel-idle-` | 5 derecha, 6 izquierda | Conservar la última dirección. Usa el reposo existente. |
+| Gesto de inactividad | `joziel-idle-gesture-` | 8 | Una vez después de 8–15 s quieta. Dura 2 s e interrumpe al actuar. |
+| Carrera | `joziel-run-` | cuadrícula de 8 × 2 | Joystick horizontal o flechas. Ciclo existente. |
+| Agacharse | `joziel-crouch-` | 8 | Joystick abajo o ↓. Entra en unos 0,29 s, sostiene la postura y se incorpora al soltar cuando hay altura. |
+| Gatear | `joziel-crawl-` | 9 | Desde agachada, mantener abajo y avanzar. Entrada y ciclo de 4 poses a 9 fps. |
+| Salto normal | `joziel-jump-` | 6 derecha, 8 izquierda | Joystick arriba, ↑ o Espacio. Impulso, ascenso, caída y aterrizaje existentes. |
+| Doble salto | `joziel-double-jump-` | 8 | Soltar y volver a saltar en el aire. Un segundo impulso y una voltereta de 0,50 s. |
+| Deslizar | `joziel-slide-` | 14, en 7 × 2 | Desde carrera, bajar el joystick hacia el lado de avance. Aplica impulso, polvo, destello y un impacto por enemigo por ejecución. |
+| Golpear | `joziel-melee-` | 8 | Icono cian, F o botón derecho del mando. Los pulsos durante el combo encadenan puño, segundo puño y patada. |
+| Disparar | `joziel-shoot-` | 8 derecha, 6 izquierda | Disparar, X o botón inferior del mando. Proyectil y daño separados del combo. |
+| Daño leve y aéreo | `joziel-hurt-front-` | poses 1–2 de la tira | Breve retroceso con daño leve. En el aire sostiene la pose de dolor hasta aterrizar. |
+| Caídas y recuperación | `joziel-hurt-front-`, `joziel-hurt-back-` | 9 y 10 | Un impacto fuerte elige la caída según la procedencia. Si el golpe es aéreo, la caída se reproduce al tocar tierra. |
+| Recargar | `joziel-charge-` | 8 | Sostener Recargar o C. Una entrada, pose 7 sostenida con respiración leve y retorno al soltar. La barra azul sube sólo mientras se sostiene. |
+| Palanca | `joziel-lever-` | 8 | Acercarse e interactuar. Joziel se orienta hacia la palanca y el pestillo se libera en el cuadro del tirón. |
+| Derrota | sistema existente | — | Salud cero. Se cancela la reacción normal de daño. |
+
+`LumenfallGame.setAbilities({ doubleJump, energy })` permite a la historia habilitar o quitar poderes durante una partida. Se conserva la disponibilidad actual hasta que una escena cambie estos valores. El modo de prueba de Puerta I permite el doble salto.
+
+`layout.ceilings` acepta intervalos `{x0, x1, y}` para módulos futuros. El motor distingue altura normal y baja, conserva la postura baja si falta espacio y bloquea el ascenso bajo el techo. Los mapas actuales aún no contienen un túnel con techo configurado. Las hojas de recarga y gateo conservan el arte entregado y quedan pendientes de una revisión del tatuaje visible en sus tomas izquierdas.
