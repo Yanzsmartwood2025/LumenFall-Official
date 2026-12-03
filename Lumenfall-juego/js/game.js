@@ -247,13 +247,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             });
         }
 
-        function playAudio(name, loop = false, playbackRate = 1.0, volume = 0.8, startOffset = 0) {
+        const chargeVoiceLoop = { start: 1.52, end: 2.56 };
+
+        function playAudio(name, loop = false, playbackRate = 1.0, volume = 0.8, startOffset = 0, loopRegion = null) {
             if (!audioBuffers[name]) return;
             if (audioSources[name] && audioSources[name].buffer) stopAudio(name);
 
             const source = audioContext.createBufferSource();
             source.buffer = audioBuffers[name];
             source.loop = loop;
+            if (loop && loopRegion) {
+                source.loopStart = loopRegion.start;
+                source.loopEnd = loopRegion.end;
+            }
             source.playbackRate.value = playbackRate;
 
             const gainNode = audioContext.createGain();
@@ -2068,11 +2074,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['fireball_cast', 'assets/audio/characters/joziel/fireball_cast.mp3'],
             ['fireball_impact', 'assets/audio/characters/joziel/fireball_impact.mp3'],
             ['charge', 'assets/audio/characters/joziel/charge.mp3'],
-            ['charge_voice_rise', 'assets/audio/characters/joziel/charge-voice-rise.ogg'],
-            ['charge_voice_sustain', 'assets/audio/characters/joziel/charge-voice-sustain.ogg'],
+            ['charge_voice', 'assets/audio/characters/joziel/charge-voice-continuous.ogg'],
             ['charge_voice_release', 'assets/audio/characters/joziel/charge-voice-release.ogg'],
-            ['fragment_travel', 'assets/audio/sfx/fragment-travel.ogg'],
-            ['fragment_arrival', 'assets/audio/sfx/fragment-arrival.ogg'],
+            ['fragment_travel', 'assets/audio/sfx/fragment-travel.ogg?v=dark'],
+            ['fragment_arrival', 'assets/audio/sfx/fragment-arrival.ogg?v=dark'],
             ['melee_impact', 'assets/audio/characters/joziel/melee_impact.ogg'],
             ['hurt', 'assets/audio/characters/joziel/hurt.mp3'],
             ['attack_voice', 'assets/audio/characters/joziel/attack_voice.mp3'],
@@ -2971,8 +2976,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.airFlipTime = null;
                 this.pendingKnockdown = null;
                 this.chargeTime = 0;
-                this.nextChargeVoiceAt = 0;
-                this.strongChargeVoice = true;
                 this.chargePose = 0;
                 this.chargeExitFrom = 0;
                 this.chargeAura = 0;
@@ -3422,8 +3425,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.chargingState = 'none';
                 this.isAbsorbing = false;
                 fadeAudio('charge', .12);
-                fadeAudio('charge_voice_rise', .10);
-                fadeAudio('charge_voice_sustain', .10);
+                fadeAudio('charge_voice', .13);
                 fadeAudio('charge_voice_release', .10);
             }
 
@@ -3432,23 +3434,16 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     if (this.chargingState === 'none' || this.chargingState === 'end') {
                         this.chargingState = 'start';
                         this.chargeTime = 0;
-                        this.nextChargeVoiceAt = 2.95;
-                        this.strongChargeVoice = true;
                         fadeAudio('charge_voice_release', .13);
                         // The original energy loop is mastered low compared with the voices.
                         playAudio('charge', true, .96, 6.8);
-                        playAudio('charge_voice_rise', false, 1, .85);
+                        // The opening plays once. Only the sustained part of the same voice loops.
+                        playAudio('charge_voice', true, 1, .84, 0, chargeVoiceLoop);
                         vibrateGamepad(100, .55, .55);
                     }
                     this.chargeTime += deltaTime;
                     this.chargePose = chargeFrame(this.chargeTime);
                     if (this.chargePose === CHARGE_POSE) this.chargingState = 'loop';
-                    if (this.chargeTime >= this.nextChargeVoiceAt) {
-                        playAudio(this.strongChargeVoice ? 'charge_voice_sustain' : 'charge_voice_rise',
-                            false, 1, this.strongChargeVoice ? .76 : .72);
-                        this.nextChargeVoiceAt = this.chargeTime + (this.strongChargeVoice ? 2.8 : 3.4);
-                        this.strongChargeVoice = !this.strongChargeVoice;
-                    }
                     this.power = Math.min(this.maxPower, this.power + 10 * deltaTime);
                     this.powerBarFill.style.width = `${this.power / this.maxPower * 100}%`;
                     return true;
@@ -3460,10 +3455,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     this.chargeExitFrom = this.chargePose;
                     this.chargeTime = 0;
                     fadeAudio('charge', .16);
-                    fadeAudio('charge_voice_rise', .15);
-                    fadeAudio('charge_voice_sustain', .15);
+                    fadeAudio('charge_voice', .23);
                     if (canFinish && voiceLevel >= .32) {
-                        playAudio('charge_voice_release', false, 1, .80 * voiceLevel);
+                        playAudio('charge_voice_release', false, 1, .66 * voiceLevel);
                     }
                 }
                 this.chargeTime += deltaTime;
