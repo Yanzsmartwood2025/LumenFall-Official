@@ -1,7 +1,8 @@
+import { buildDoorIPassage } from './door-i-passage.js';
 import { DOOR_I_ROUTE } from './door-i-map.js';
 import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
 
-export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }) {
+export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, woodMap, woodDoorMap, ironDoorMap, stone, fixtures }) {
     const { bridgeStart, bridgeEnd, terraceStart, end } = DOOR_I_ROUTE;
     const group = new THREE.Group();
     group.name = 'door-i-ravine';
@@ -14,7 +15,18 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }
     };
 
     const forestMaterial = own(new THREE.MeshBasicMaterial({ map: forestMap, color: 0x98b9d5 }));
-    const forest = mesh(own(new THREE.PlaneGeometry(77, 39)), forestMaterial, 70, 11, laneZ - 12.6);
+    const skyFlash = { value: 0 };
+    forestMaterial.onBeforeCompile = shader => {
+        shader.uniforms.skyFlash = skyFlash;
+        shader.fragmentShader = 'uniform float skyFlash;\n' + shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+             float sky = smoothstep(.46, .92, vUv.y);
+             diffuseColor.rgb *= 1.0 + skyFlash * (0.25 + sky * 1.5);
+             diffuseColor.rgb += vec3(.08,.19,.33) * sky * skyFlash;`
+        );
+    };
+    const forest = mesh(own(new THREE.PlaneGeometry(111, 52)), forestMaterial, 85, 13, laneZ - 12.6);
     const bridge = new THREE.Group();
     bridge.name = 'door-i-wooden-bridge';
     group.add(bridge);
@@ -22,24 +34,16 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }
     const floor = groundAt(center) - FOOT_OFFSET;
 
     const wood = own(new THREE.MeshStandardMaterial({
-        color: 0x4c3221, roughness: .92, emissive: 0x24160e, emissiveIntensity: .55
+        map: woodMap, color: 0x9d8e7c, roughness: .87, emissive: 0x17130f
     }));
-    wood.onBeforeCompile = shader => {
-        shader.vertexShader = 'varying vec3 woodPoint;\n' + shader.vertexShader.replace(
-            '#include <begin_vertex>', '#include <begin_vertex>\nwoodPoint = position;'
-        );
-        shader.fragmentShader = 'varying vec3 woodPoint;\n' + shader.fragmentShader.replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-             float drift = sin(woodPoint.z * 1.55) * .8 + cos(woodPoint.z * 3.19) * .25;
-             float rings = sin(woodPoint.x * 39.0 + drift);
-             float splits = smoothstep(.92, .99, sin(woodPoint.x * 23.0 + drift * .73));
-             diffuseColor.rgb *= .85 + rings * .075 - splits * .16;`
-        );
-    };
+    const timber = own(new THREE.MeshStandardMaterial({
+        map: woodMap, color: 0x705746, roughness: .94, emissive: 0x12100c
+    }));
     const count = 22;
     const spacing = (bridgeEnd - bridgeStart) / count;
     const plank = own(new THREE.BoxGeometry(spacing * .94, .27, 4.13));
+    const plankUvs = plank.attributes.uv;
+    for (let i = 0; i < plankUvs.count; i++) plankUvs.setX(i, .085 + plankUvs.getX(i) * .14);
     const boards = new THREE.InstancedMesh(plank, wood, count);
     boards.frustumCulled = false;
     const pose = new THREE.Object3D();
@@ -53,17 +57,17 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }
     }
     bridge.add(boards);
     const beam = own(new THREE.BoxGeometry(bridgeEnd - bridgeStart + .4, .32, .29));
-    for (const z of [laneZ - 2.6, laneZ + .23]) mesh(beam, wood, center, floor - .37, z, bridge);
+    for (const z of [laneZ - 2.6, laneZ + .23]) mesh(beam, timber, center, floor - .37, z, bridge);
     const braces = own(new THREE.BoxGeometry(5.95, .29, .27));
     for (const side of [-1, 1]) {
-        const brace = mesh(braces, wood, center + side * 3.08, floor - 1.64, laneZ + .27, bridge);
+        const brace = mesh(braces, timber, center + side * 3.08, floor - 1.64, laneZ + .27, bridge);
         brace.rotation.z = side * .41;
     }
     const post = own(new THREE.BoxGeometry(.22, 1.12, .25));
-    for (const x of [bridgeStart + .3, center, bridgeEnd - .3]) mesh(post, wood, x, floor + .24, laneZ - 3.1, bridge);
+    for (const x of [bridgeStart + .3, center, bridgeEnd - .3]) mesh(post, timber, x, floor + .24, laneZ - 3.1, bridge);
     const rail = own(new THREE.CylinderGeometry(.045, .047, 1, 6));
     for (const side of [-1, 1]) {
-        const rope = mesh(rail, wood, center + side * 2.77, floor + .57, laneZ - 3.1, bridge);
+        const rope = mesh(rail, timber, center + side * 2.77, floor + .57, laneZ - 3.1, bridge);
         rope.rotation.z = Math.PI / 2;
         rope.scale.y = 5.55;
     }
@@ -98,14 +102,17 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }
     grassGeometry.computeVertexNormals();
     mesh(grassGeometry, grass, 0, 0, 0);
 
+    const passage = buildDoorIPassage(THREE, group, own, { laneZ, stone, woodDoorMap, ironDoorMap, fixtures });
     return {
-        update(view, flash) {
+        actionAt: passage.actionAt,
+        update(dt, view, flash) {
             group.visible = view.x + view.halfWidth(laneZ - 12.6) >= 28;
             if (!group.visible) return;
             bridge.visible = view.x + view.halfWidth(laneZ) > bridgeStart
                 && view.x - view.halfWidth(laneZ) < bridgeEnd;
-            forest.position.x = 70 + (Math.min(end, Math.max(34, view.x)) - 49) * .15;
-            forestMaterial.color.setRGB(.57 + flash * .19, .71 + flash * .18, .84 + flash * .16);
+            forest.position.x = 85 + (Math.min(end, Math.max(34, view.x)) - 49) * .15;
+            skyFlash.value = flash;
+            passage.update(dt);
         }
     };
 }

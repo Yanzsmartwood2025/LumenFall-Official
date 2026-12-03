@@ -56,7 +56,11 @@ export const DOOR_I=Object.freeze({
     { id: 'ravine-bottom', x0: DOOR_I_ROUTE.bridgeEnd, x1: DOOR_I_ROUTE.terraceStart, y0: 2.4, y1: 2.4 },
     { id: 'forest-ledge', x0: DOOR_I_ROUTE.terraceStart, x1: 63, y0: 4.9, y1: 4.9 },
     { id: 'forest-stairs', x0: 63, x1: 70, y0: 4.9, y1: 7.4, steps: 5 },
-    { id: 'forest-overlook', x0: 70, x1: DOOR_I_ROUTE.end + 2, y0: 7.4, y1: 7.4 }
+    { id: 'forest-overlook', x0: 70, x1: 74.5, y0: 7.4, y1: 7.4 },
+    { id: 'lower-iron-landing', x0: 74.5, x1: 77, y0: 6.4, y1: 6.4 },
+    { id: 'lever-platform', x0: 77, x1: 80.3, y0: 8.4, y1: 8.4 },
+    { id: 'lower-stone-passage', x0: 80.3, x1: 83.1, y0: 6.5, y1: 6.5 },
+    { id: 'wood-door-landing', x0: 83.1, x1: DOOR_I_ROUTE.end + 2, y0: 9.4, y1: 9.4 }
   ],
   "upper": [
     {

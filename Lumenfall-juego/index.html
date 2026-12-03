@@ -97,42 +97,59 @@
             <li data-map-room><strong></strong><span></span></li>
             <li data-map-room><strong></strong><span></span></li>
             <li data-map-room><strong></strong><span></span></li>
+            <li data-map-room><strong></strong><span></span></li>
         </ol>
         <button type="button">Cerrar mapa</button>
     </dialog>
-    <div id="pause-menu">
-        <h2 data-translate-key="settings">Configuración</h2>
-        <div class="pause-menu-content">
-            <div class="menu-item">
-                <p data-translate-key="languageLabel">Idioma:</p>
-                <select id="pause-language-select">
-                    <option value="es">Español</option>
-                    <option value="en">English</option>
-                </select>
-            </div>
-
-            <button id="gamepad-toggle" class="pause-button" data-translate-key="activateGamepad">Activar Control</button>
-
-            <button id="vibration-toggle" class="pause-button" data-translate-key="toggleVibrationOn">Vibración: ON</button>
-
-            <button id="open-door-i-map" class="pause-button" type="button" disabled>Mapa</button>
-
-            <div class="audio-control-panel">
-                <h3 data-translate-key="audioControls">Controles de Audio</h3>
-                <div class="audio-control">
-                    <span data-translate-key="musicVolume">Música Ambiental:</span>
-                    <button id="music-toggle">▶</button>
-                    <input type="range" id="music-volume" class="slider" min="0" max="1" step="0.1" value="0.5">
-                </div>
-                <div class="audio-control">
-                    <span data-translate-key="sfxVolume">Pasos:</span>
-                    <button id="sfx-toggle">▶</button>
-                    <input type="range" id="sfx-volume" class="slider" min="0" max="1" step="0.1" value="0.5">
-                </div>
+    <section id="pause-menu" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="pause-panel">
+            <header class="pause-heading">
+                <h2 id="pause-title" data-translate-key="settings">Opciones</h2>
+                <button id="resume-button" type="button" data-translate-key="resume">Reanudar</button>
+            </header>
+            <div class="pause-settings">
+                <fieldset>
+                    <legend data-translate-key="controlsLabel">Controles</legend>
+                    <div class="setting-row">
+                        <label for="pause-language-select" data-translate-key="languageLabel">Idioma</label>
+                        <select id="pause-language-select">
+                            <option value="es">Español</option>
+                            <option value="en">English</option>
+                        </select>
+                    </div>
+                    <div class="setting-row">
+                        <span data-translate-key="controlLabel">Entrada</span>
+                        <button id="gamepad-toggle" type="button">Táctil</button>
+                    </div>
+                    <div class="setting-row">
+                        <label for="vibration-toggle" data-translate-key="vibrationLabel">Vibración</label>
+                        <select id="vibration-toggle">
+                            <option value="0" data-translate-key="vibrationOff">Apagada</option>
+                            <option value="1" data-translate-key="vibrationSoft">Suave</option>
+                            <option value="2" data-translate-key="vibrationStrong">Fuerte</option>
+                        </select>
+                    </div>
+                    <button id="vibration-test" type="button" data-translate-key="vibrationTest">Probar vibración</button>
+                    <p id="vibration-status" role="status"></p>
+                </fieldset>
+                <fieldset>
+                    <legend data-translate-key="audioControls">Audio</legend>
+                    <div class="audio-setting">
+                        <label for="music-volume" data-translate-key="musicVolume">Ambiente</label>
+                        <button id="music-toggle" type="button" aria-pressed="false">Silenciar</button>
+                        <input type="range" id="music-volume" min="0" max="1" step=".05" value=".75">
+                    </div>
+                    <div class="audio-setting">
+                        <label for="sfx-volume" data-translate-key="sfxVolume">Efectos</label>
+                        <button id="sfx-toggle" type="button" aria-pressed="false">Silenciar</button>
+                        <input type="range" id="sfx-volume" min="0" max="1" step=".05" value=".8">
+                    </div>
+                    <button id="open-door-i-map" type="button" disabled>Mapa</button>
+                </fieldset>
             </div>
         </div>
-        <button id="resume-button" class="close-btn" data-translate-key="resume">Reanudar</button>
-    </div>
+    </section>
+    <button id="door-i-action" type="button" hidden></button>
 
     <div id="transition-overlay">
         <div id="loading-content">

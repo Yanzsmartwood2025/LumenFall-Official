@@ -6,9 +6,9 @@ import { createDoorIWaterMaterial } from './door-i-water.js';
 import { DOOR_I, DOOR_I_FRONT_DEPTH, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, FOOT_OFFSET, groundAt, solidColumns } from './modular-terrain.js';
 
 const ART = 'assets/textures/door-i/';
-const FREE_TORCHES = [-8, 3, 13, 22, 33, 57.8, 68.8];
+const FREE_TORCHES = [-8, 3, 13, 22, 33, 57.8, 68.8, 78.8, 87.3];
 
-export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, compactEffects, onBatPass, onDrip, onThunder }) {
+export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, compactEffects, fixtures, onBatPass, onDrip, onThunder }) {
     const group = new THREE.Group();
     group.name = 'door-i-atmosphere';
     const resources = new Set();
@@ -273,7 +273,10 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
     rockGeometry.translate(0, 0, -.78);
     instances(rockGeometry, stone, stones, .28);
     const ravine = buildDoorIRavine(THREE, group, own, {
-        laneZ, forestMap: texture(ART + 'ravine-forest.webp'), stone
+        laneZ, forestMap: texture(ART + 'ravine-forest.webp'), stone, fixtures,
+        woodMap: texture(ART + 'wet-bridge-timber.webp'),
+        woodDoorMap: texture(ART + 'oak-passage-door.webp'),
+        ironDoorMap: texture(ART + 'iron-passage-door.webp')
     });
     const waterLevel = -2.10;
     const waterCenterZ = laneZ + 2.99;
@@ -362,6 +365,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
     scene.add(group);
 
     return {
+        actionAt: ravine.actionAt,
         maps: { topMap: tread, topNormalMap: floorNormal, sideMap: masonry },
         update(dt, view) {
             time += dt;
@@ -371,7 +375,7 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
             const visible = (x, radius, range = mainRange) => Math.abs(x - cameraX) <= range + radius;
             stormLight.value = storm.update(dt, view);
             foreground.update(time, view);
-            ravine.update(view, stormLight.value);
+            ravine.update(dt, view, stormLight.value);
             const rockRange = view.halfWidth(laneZ - 4) + 2;
             for (const batch of instanceWindows) {
                 const { mesh, entries } = batch;

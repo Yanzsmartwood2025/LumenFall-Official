@@ -633,121 +633,59 @@ html, body {
             transform: scale(0.95);
         }
 
-        #pause-menu {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.8);
-            display: none;
-            flex-direction: column;
-            justify-content: space-around; /* Changed from center */
-            align-items: center;
-            z-index: 10005;
-            color: white;
-            opacity: 0;
-            transition: opacity 0.3s ease-in;
-            text-align: center;
-            padding: 5vh 0; /* Added padding */
-            box-sizing: border-box; /* Added for better padding behavior */
-        }
-
-        #pause-menu.active {
-            display: flex;
-            opacity: 1;
-        }
-
-        .pause-menu-content {
-            overflow-y: auto;
-            /* max-height: 70vh; */ /* Let's let the flexbox handle the height */
-            width: 100%;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 20px 0;
-            scrollbar-width: thin;
-            scrollbar-color: #3498db rgba(0,0,0,0.5);
-        }
-
-        /* For Webkit browsers */
-        .pause-menu-content::-webkit-scrollbar {
-            width: 8px;
-        }
-        .pause-menu-content::-webkit-scrollbar-track {
-            background: rgba(0,0,0,0.5);
-            border-radius: 4px;
-        }
-        .pause-menu-content::-webkit-scrollbar-thumb {
-            background-color: #3498db;
-            border-radius: 4px;
-        }
-
-        .menu-item {
-            margin: 10px;
-            font-size: 1.5em;
-        }
-
-        .pause-button {
-            margin: 10px 0;
-            font-size: 1.2em;
-            background-color: rgba(52, 152, 219, 0.8);
-            border: 1px solid rgba(0, 170, 255, 0.5);
-            border-radius: 10px;
-            padding: 12px 25px;
-            cursor: pointer;
-            transition: background-color 0.2s, transform 0.1s;
-            color: white;
-            width: 250px;
-        }
-        .pause-button:hover {
-            background-color: rgba(41, 128, 185, 1);
-        }
-
-
-        .slider-container {
-            width: 250px;
-            margin: 10px auto;
-        }
-
-        .slider {
-            width: 100%;
-            cursor: pointer;
-        }
-
-        .close-btn {
-            margin-top: 20px;
-            padding: 10px 20px;
-            background-color: #3498db;
-            border: none;
-            border-radius: 10px;
-            color: white;
-            cursor: pointer;
-            font-size: 1.2em;
-        }
-
-        .audio-control-panel {
-            border-top: 1px solid #3498db;
-            margin-top: 20px;
-            padding-top: 10px;
-        }
-
-        .audio-control {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            width: 350px;
-            margin: 5px 0;
-        }
-
-        .audio-control button {
-            padding: 5px 10px;
-            background-color: #3498db;
-            border: none;
-            color: white;
-            cursor: pointer;
-            border-radius: 5px;
-        }
+#pause-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 10005;
+    display: none;
+    place-items: center;
+    padding: 10px 16px;
+    background: #03070bd4;
+    color: #f0ebe1;
+    color-scheme: dark;
+    box-sizing: border-box;
+    font: 15px/1.24 system-ui, sans-serif;
+}
+#pause-menu.active { display: grid; }
+.pause-panel {
+    box-sizing: border-box;
+    width: min(100%, 650px);
+    max-height: calc(100dvh - 20px);
+    overflow: auto;
+    padding: clamp(12px, 3vw, 22px);
+    border: 1px solid #42606a;
+    background: radial-gradient(ellipse at top, #192632, #0b1017 75%);
+    box-shadow: 0 18px 60px #000a, inset 0 0 0 4px #0b111a;
+    border-radius: .5rem;
+}
+.pause-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
+#pause-title { font: 700 clamp(1.1rem, 3vw, 1.7rem) Cinzel, Georgia, serif; margin: 0; }
+.pause-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.pause-settings fieldset { min-width: 0; padding: .55rem .7rem; border: 1px solid #35444c; border-radius: .28rem; }
+.pause-settings legend { padding: 0 .35rem; color: #9ed6ee; font-weight: 600; }
+.setting-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .35rem; }
+#pause-menu button, #pause-menu select, #door-i-action {
+    font: inherit;
+    font-size: .88rem;
+    padding: .34rem .6rem;
+    min-height: 34px;
+    color: #edf7fa;
+    background: #172832;
+    border: 1px solid #4a626d;
+    border-radius: .26rem;
+}
+#pause-menu button:not(:disabled), #pause-menu select, #door-i-action { cursor: pointer; }
+#pause-menu button:disabled { opacity: .52; }
+#pause-menu :focus-visible, #door-i-action:focus-visible { outline: 2px solid #83d6ff; outline-offset: 2px; }
+#pause-menu #resume-button { background: #123b50; border-color: #609bb3; padding-inline: .95rem; }
+#pause-menu [aria-pressed="true"] { color: #ffcdaa; }
+#vibration-status { min-height: 1.2em; margin: .28rem 0 0; font-size: .73rem; color: #bdd0d9; }
+.audio-setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .09rem .35rem; margin-bottom: .35rem; }
+.audio-setting input { grid-column: 1 / -1; width: 100%; accent-color: #80c9e6; }
+#door-i-action { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 10002; }
+@media (max-width: 540px) and (orientation: portrait) {
+    .pause-settings { grid-template-columns: minmax(0, 1fr); }
+}
 
         #transition-overlay {
             position: fixed;

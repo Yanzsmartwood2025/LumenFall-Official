@@ -2,11 +2,13 @@
 import { DOOR_I, DOOR_I_GATE_X, DOOR_I_GATE_DEPTH, JOZIEL_WALL_RADIUS, groundAt, resolveFeet, traceDoorITerrain, buildTerrain } from './levels/modular-terrain.js';
 import { buildDoorIAtmosphere } from './levels/door-i-atmosphere.js';
 import { createDoorIMap, DOOR_I_ROUTE } from './levels/door-i-map.js';
+import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable, pulseHaptics, stopHaptics } from './game-settings.js';
 import { terrainPreview } from './levels/door-i-preview.js';
 
 let modularTerrain = null;
 let doorIAtmosphere = null;
 let doorIMoanTimer = 0;
+const doorIFixtures = { lever: false, doorOpen: false };
 let doorIMoanIndex = 0;
 let roomEncounterCuePlayed = false;
 const DOOR_I_MOANS = [0, 1, 2, 3].map(index => 'door_i_moan_' + index);
@@ -678,7 +680,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         window.firstKillHappened = false; // TESTEO RÁPIDO: Flag para el primer loot garantizado
 
         let isGamepadModeActive = false;
-        let vibrationLevel = 1; // 0: Off, 1: Soft, 2: Strong
+        const gameSettings = readGameSettings();
+        let pausedGamepadFrame = 0;
+        let pauseOrigin = null;
         let isAttackButtonPressed = false;
         let isGameStarting = false;
         let attackPressStartTime = 0;
@@ -695,6 +699,20 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function attemptInteraction() {
             if (!isNearInteractable || !interactableObject) return;
 
+            if (interactableObject.type === 'door-i-fixture') {
+                const action = doorIAtmosphere?.actionAt(player.mesh.position);
+                if (action === 'lever') {
+                    doorIFixtures.lever = true;
+                    playAudio('puerta', false, 1.2, .45);
+                    showDialogue('leverUsed', 1950);
+                } else if (action === 'wood' && doorIFixtures.lever) {
+                    doorIFixtures.doorOpen = true;
+                    playAudio('puerta');
+                } else if (action === 'wood' || action === 'iron') {
+                    showDialogue(action === 'wood' ? 'woodLocked' : 'metalLocked', 2400);
+                }
+                return;
+            }
             if (interactableObject.type === 'gate') {
                 const gate = interactableObject.object;
 
@@ -1640,10 +1658,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     }
                 });
 
+                const fixture = currentLevelId === 'room_1' ? doorIAtmosphere?.actionAt(player.mesh.position) : null;
+                doorIAction.hidden = !fixture;
+                if (fixture) {
+                    const actionKey = fixture === 'lever' ? 'leverAction' : fixture === 'iron' ? 'inspectAction' : 'doorAction';
+                    doorIAction.textContent = translations[currentLanguage][actionKey];
+                    isNearInteractable = true;
+                    interactableObject = { type: 'door-i-fixture' };
+                }
+
                 if (isNearInteractable) {
                     // Update 3D Prompt Mesh
                     if (interactPromptMesh) {
-                        let showPrompt = true;
+                        let showPrompt = interactableObject.type !== 'door-i-fixture';
 
                         // AJUSTE: La Flama SOLO debe aparecer si la puerta está DESBLOQUEADA.
                         if (interactableObject.type === 'gate') {
@@ -1743,9 +1770,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             pause: pauseGame,
             menu: () => isPaused ? resumeGame() : pauseGame(),
             language: () => currentLanguage,
+            passageOpen: () => doorIFixtures.doorOpen,
             location: () => {
                 if (currentLevelId !== 'room_1' || !player) return -1;
                 const x = player.mesh.position.x;
+                if (x >= DOOR_I_ROUTE.passageStart) return 3;
                 return x >= DOOR_I_ROUTE.terraceStart ? 2 : x >= DOOR_I_ROUTE.bridgeStart ? 1 : 0;
             }
         });
@@ -1759,7 +1788,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const dialogueBox = document.getElementById('dialogue-box');
         const gamepadStatus = document.getElementById('gamepad-status');
         const gamepadToggleButton = document.getElementById('gamepad-toggle');
-        const vibrationToggleButton = document.getElementById('vibration-toggle');
+        const vibrationSelect = document.getElementById('vibration-toggle');
+        const vibrationTest = document.getElementById('vibration-test');
+        const vibrationStatus = document.getElementById('vibration-status');
+        const doorIAction = document.getElementById('door-i-action');
         const controlsContainer = document.getElementById('controls');
         const gameOverScreen = document.getElementById('game-over-screen');
         const continueButton = document.getElementById('continue-button');
@@ -1769,26 +1801,34 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const playerProfileImage = document.getElementById('player-profile-image');
         const energyBarContainer = document.getElementById('energy-bar');
 
-        let currentLanguage = 'es';
+        let currentLanguage = gameSettings.language;
         const translations = {
             es: {
                 start: "Empezar",
                 loading: "Cargando...",
                 play: "JUGAR",
-                languageLabel: "IDIOMA:",
-                settings: "Configuración",
-                musicVolume: "Música Ambiental:",
-                sfxVolume: "Pasos:",
+                languageLabel: "Idioma",
+                settings: "Opciones",
+                musicVolume: "Ambiente",
+                sfxVolume: "Efectos",
                 resume: "Reanudar",
                 gamepadConnected: "Control Conectado",
-                audioControls: "Controles de Audio",
+                audioControls: "Audio",
                 shoot: "Disparar",
                 attack: "Recargar",
-                activateGamepad: "Activar Control",
-                deactivateGamepad: "Activar Táctil",
-                vibrationOff: "Vibración: OFF",
-                vibrationSoft: "Vibration: SUAVE",
-                vibrationStrong: "Vibration: FUERTE",
+                controlsLabel: "Controles", controlLabel: "Entrada",
+                activateGamepad: "Táctil", deactivateGamepad: "Mando",
+                connectGamepad: "Conecta un mando y pulsa un botón.",
+                vibrationLabel: "Vibración", vibrationTest: "Probar vibración",
+                vibrationOff: "Apagada", vibrationSoft: "Suave", vibrationStrong: "Fuerte",
+                hapticReady: "Prueba la vibración en tu dispositivo.",
+                hapticUnavailable: "El navegador o el dispositivo no permite vibrar.",
+                hapticSent: "Pulso enviado.", hapticOff: "Vibración desactivada.",
+                mute: "Silenciar", unmute: "Activar sonido",
+                leverAction: "Bajar palanca", doorAction: "Abrir puerta", inspectAction: "Examinar puerta",
+                leverUsed: "El pestillo de madera queda libre.",
+                woodLocked: "Un pestillo bloquea la puerta. Busca la palanca.",
+                metalLocked: "Necesitas el impulso aéreo para abrir esta reja.",
                 "PUERTA BLOQUEADA": "PUERTA BLOQUEADA",
                 "PUERTA DESBLOQUEADA": "PUERTA DESBLOQUEADA",
                 mysteryDoor: "La puerta susurra: aún no es el momento de cruzar.",
@@ -1798,20 +1838,28 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 start: "Start",
                 loading: "Loading...",
                 play: "PLAY",
-                languageLabel: "LANGUAGE:",
-                settings: "Settings",
-                musicVolume: "Ambient Music:",
-                sfxVolume: "Footsteps:",
+                languageLabel: "Language",
+                settings: "Options",
+                musicVolume: "Ambience",
+                sfxVolume: "Effects",
                 resume: "Resume",
                 gamepadConnected: "Gamepad Connected",
-                audioControls: "Audio Controls",
+                audioControls: "Audio",
                 shoot: "Shoot",
                 attack: "Reload",
-                activateGamepad: "Activate Gamepad",
-                deactivateGamepad: "Activate Touch",
-                vibrationOff: "Vibration: OFF",
-                vibrationSoft: "Vibration: SOFT",
-                vibrationStrong: "Vibration: STRONG",
+                controlsLabel: "Controls", controlLabel: "Input",
+                activateGamepad: "Touch", deactivateGamepad: "Gamepad",
+                connectGamepad: "Connect a controller and press a button.",
+                vibrationLabel: "Vibration", vibrationTest: "Test vibration",
+                vibrationOff: "Off", vibrationSoft: "Soft", vibrationStrong: "Strong",
+                hapticReady: "Test the vibration on your device.",
+                hapticUnavailable: "The browser or device does not allow vibration.",
+                hapticSent: "Pulse sent.", hapticOff: "Vibration is off.",
+                mute: "Mute", unmute: "Unmute",
+                leverAction: "Pull lever", doorAction: "Open door", inspectAction: "Inspect door",
+                leverUsed: "The wooden door is unlatched.",
+                woodLocked: "The door is latched. Look for the lever.",
+                metalLocked: "You need the air dash to open this gate.",
                 "PUERTA BLOQUEADA": "DOOR LOCKED",
                 "PUERTA DESBLOQUEADA": "DOOR UNLOCKED",
                 mysteryDoor: "The door whispers: it is not yet time to cross.",
@@ -1832,8 +1880,18 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 ? lang.deactivateGamepad
                 : lang.activateGamepad;
 
-            const vibKeys = ['vibrationOff', 'vibrationSoft', 'vibrationStrong'];
-            vibrationToggleButton.textContent = lang[vibKeys[vibrationLevel]];
+            vibrationSelect.value = String(gameSettings.vibration);
+            vibrationTest.disabled = gameSettings.vibration === 0;
+            setVibrationStatus(gameSettings.vibration === 0 ? 'hapticOff'
+                : hapticsAvailable(isGamepadModeActive) ? 'hapticReady' : 'hapticUnavailable');
+            [[musicToggleButton, gameSettings.ambienceMuted], [sfxToggleButton, gameSettings.effectsMuted]]
+                .forEach(([button, muted]) => {
+                    button.textContent = muted ? lang.unmute : lang.mute;
+                    button.setAttribute('aria-pressed', String(muted));
+                });
+            document.documentElement.lang = currentLanguage;
+            if (languageSelect) languageSelect.value = currentLanguage;
+            pauseLanguageSelect.value = currentLanguage;
 
             if (transitionOverlay.classList.contains('visible')) {
                 loadingText.textContent = lang.loading;
@@ -1974,9 +2032,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (audioContext.state === 'suspended') {
                 audioContext.resume();
             }
-            if (navigator.vibrate) {
-                navigator.vibrate(20);
-            }
+            vibrateGamepad(25);
 
             if (playButton) {
                 playButton.textContent = translations[currentLanguage].loading;
@@ -1990,8 +2046,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 console.error("Error loading audio", error);
             }
             playAudio('ambiente', true);
-            setAudioVolume('ambiente', musicVolumeSlider ? musicVolumeSlider.value : 0.5);
-            setSfxMixVolume(sfxVolumeSlider ? sfxVolumeSlider.value : 0.5);
+            updateAudioSettings();
 
             mountRendererToCanvasRoot();
 
@@ -2032,8 +2087,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function pauseGame() {
-            if (isPaused) return;
+            if (isPaused || !player || window.isCinematic || isTransitioning) return;
             isPaused = true;
+            pauseOrigin = document.activeElement;
+            doorIAction.hidden = true;
+            if (player) { resetJoystick(); isAttackButtonPressed = false; }
             stopAudio('ambiente');
             stopAudio('door_i_wind');
             if (doorIAtmosphere) stopDoorIStormAudio();
@@ -2044,6 +2102,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
             pauseMenu.classList.add('active');
+            updateUIText();
+            resumeButton.focus();
+            if (isGamepadModeActive) pausedGamepadFrame = requestAnimationFrame(pollPausedGamepad);
         }
 
         function stopDoorIStormAudio() {
@@ -2051,38 +2112,63 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function resumeGame() {
-            if (!isPaused || doorIMap.open) return;
+            if (!isPaused || doorIMap.open || player?.health <= 0) return;
             isPaused = false;
             playAudio('ambiente', true);
             pauseMenu.classList.remove('active');
+            cancelAnimationFrame(pausedGamepadFrame);
+            pausedGamepadFrame = 0;
+            pauseOrigin?.focus?.();
             animate();
         }
 
         function handleLanguageChange(e) {
             currentLanguage = e.target.value;
-            languageSelect.value = currentLanguage;
-            pauseLanguageSelect.value = currentLanguage;
+            gameSettings.language = currentLanguage;
+            saveGameSettings(gameSettings);
             updateUIText();
             doorIMap.refresh();
         }
 
-        function toggleGamepadMode() {
-            isGamepadModeActive = !isGamepadModeActive;
-            controlsContainer.style.opacity = isGamepadModeActive ? '0' : '1';
-            controlsContainer.style.pointerEvents = isGamepadModeActive ? 'none' : 'auto';
-            updateUIText();
+        function setVibrationStatus(message) {
+            vibrationStatus.textContent = translations[currentLanguage][message];
         }
 
-        function toggleVibration() {
-            vibrationLevel = (vibrationLevel + 1) % 3;
-            if (vibrationLevel > 0 && navigator.vibrate) {
-                navigator.vibrate(200);
+        function toggleGamepadMode() {
+            if (!isGamepadModeActive && !connectedGamepad()) {
+                setVibrationStatus('connectGamepad');
+                return;
+            }
+            isGamepadModeActive = !isGamepadModeActive;
+            resetJoystick();
+            controlsContainer.style.opacity = isGamepadModeActive ? '0' : '1';
+            controlsContainer.style.pointerEvents = isGamepadModeActive ? 'none' : 'auto';
+            if (isPaused && isGamepadModeActive && !pausedGamepadFrame) {
+                pausedGamepadFrame = requestAnimationFrame(pollPausedGamepad);
             }
             updateUIText();
         }
 
-        if (languageSelect) languageSelect.addEventListener('change', handleLanguageChange);
-        if (pauseLanguageSelect) pauseLanguageSelect.addEventListener('change', handleLanguageChange);
+        function pollPausedGamepad() {
+            pausedGamepadFrame = 0;
+            if (!isPaused || !isGamepadModeActive) return;
+            const pressed = !!connectedGamepad()?.buttons[9]?.pressed;
+            const resumePressed = pressed && !prevGamepadButtons[9];
+            prevGamepadButtons[9] = pressed;
+            if (resumePressed) resumeGame();
+            if (isPaused) pausedGamepadFrame = requestAnimationFrame(pollPausedGamepad);
+        }
+
+        function updateAudioSettings() {
+            ambienceAudioBus.gain.setTargetAtTime(gameSettings.ambienceMuted ? 0 : .72 * gameSettings.ambience,
+                audioContext.currentTime, .03);
+            setSfxMixVolume(gameSettings.effectsMuted ? 0 : gameSettings.effects);
+        }
+
+        languageSelect?.addEventListener('change', handleLanguageChange);
+        pauseLanguageSelect.addEventListener('change', handleLanguageChange);
+        musicVolumeSlider.value = String(gameSettings.ambience);
+        sfxVolumeSlider.value = String(gameSettings.effects);
 
         if (playButton) {
             playButton.addEventListener('click', (e) => {
@@ -2103,35 +2189,39 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
         if (jozielHalo) jozielHalo.addEventListener('click', pauseGame);
         if (resumeButton) resumeButton.addEventListener('click', resumeGame);
+        doorIAction.addEventListener('click', () => {
+            if (!isPaused && !isTransitioning && !window.isCinematic) attemptInteraction();
+        });
         if (gamepadToggleButton) gamepadToggleButton.addEventListener('click', toggleGamepadMode);
-        if (vibrationToggleButton) vibrationToggleButton.addEventListener('click', toggleVibration);
-        if (musicVolumeSlider) musicVolumeSlider.addEventListener('input', (e) => setAudioVolume('ambiente', e.target.value));
-        if (sfxVolumeSlider) sfxVolumeSlider.addEventListener('input', (e) => setSfxMixVolume(e.target.value));
+        vibrationSelect.addEventListener('change', () => {
+            gameSettings.vibration = Number(vibrationSelect.value);
+            if (gameSettings.vibration === 0) stopHaptics();
+            saveGameSettings(gameSettings);
+            updateUIText();
+        });
+        vibrationTest.addEventListener('click', async () => {
+            const result = await pulseHaptics(gameSettings.vibration, isGamepadModeActive, 170);
+            const message = result === 'unavailable' ? 'hapticUnavailable' : result === 'off' ? 'hapticOff' : 'hapticSent';
+            setVibrationStatus(message);
+        });
+        [[musicVolumeSlider, 'ambience'], [sfxVolumeSlider, 'effects']].forEach(([slider, field]) => {
+            slider.addEventListener('input', () => {
+                gameSettings[field] = Number(slider.value);
+                updateAudioSettings();
+                saveGameSettings(gameSettings);
+            });
+        });
+        [[musicToggleButton, 'ambienceMuted'], [sfxToggleButton, 'effectsMuted']].forEach(([button, field]) => {
+            button.addEventListener('click', () => {
+                gameSettings[field] = !gameSettings[field];
+                updateAudioSettings();
+                saveGameSettings(gameSettings);
+                updateUIText();
+            });
+        });
 
         if (continueButton) continueButton.addEventListener('click', restartLevel);
-
-        if (quitButton) quitButton.addEventListener('click', () => {
-            location.reload();
-        });
-
-        if (musicToggleButton) musicToggleButton.addEventListener('click', () => {
-            if (audioSources['ambiente']) {
-                stopAudio('ambiente');
-                musicToggleButton.textContent = '▶';
-            } else {
-                playAudio('ambiente', true);
-                musicToggleButton.textContent = '❚❚';
-            }
-        });
-        if (sfxToggleButton) sfxToggleButton.addEventListener('click', () => {
-            if (audioSources['pasos']) {
-                stopAudio('pasos');
-                sfxToggleButton.textContent = '▶';
-            } else {
-                playAudio('pasos', true);
-                sfxToggleButton.textContent = '❚❚';
-            }
-        });
+        if (quitButton) quitButton.addEventListener('click', () => location.reload());
 
         // ... (Joystick logic - Kept as is)
         const joystickContainer = document.getElementById('joystick-container');
@@ -2261,7 +2351,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 btnAttack.classList.add('button-active-aura');
                 btnAttack.classList.add('pressed');
             }
-            triggerMobileVibration(200);
+            vibrateGamepad(75);
         }
         function handleAttackPressEnd() {
             if (isPaused) return;
@@ -2276,7 +2366,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             btnAttack.addEventListener('mousedown', () => {
                 if (!isGamepadModeActive) {
                     handleAttackPressStart();
-                    triggerMobileVibration(100);
+
                 }
             });
             btnAttack.addEventListener('mouseup', () => !isGamepadModeActive && handleAttackPressEnd());
@@ -2286,7 +2376,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if(!isGamepadModeActive) {
                     e.preventDefault();
                     handleAttackPressStart();
-                    triggerMobileVibration(100);
+
                 }
             }, { passive: false });
             btnAttack.addEventListener('touchend', () => !isGamepadModeActive && handleAttackPressEnd());
@@ -2298,7 +2388,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     player.shoot(joyVector);
                     btnShoot.classList.add('button-active-aura');
                     btnShoot.classList.add('pressed');
-                    triggerMobileVibration(50);
+
                     setTimeout(() => {
                         if (btnShoot) {
                             btnShoot.classList.remove('button-active-aura');
@@ -2314,7 +2404,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     player.shoot(joyVector);
                     btnShoot.classList.add('button-active-aura');
                     btnShoot.classList.add('pressed');
-                    triggerMobileVibration(50);
+
                     setTimeout(() => {
                         if (btnShoot) {
                             btnShoot.classList.remove('button-active-aura');
@@ -2404,6 +2494,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         // --- NEW INPUT HANDLERS FOR INTERACTION ---
         window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && player?.health > 0 && !doorIMap.open && !isTransitioning && !window.isCinematic) {
+                e.preventDefault();
+                isPaused ? resumeGame() : pauseGame();
+                return;
+            }
             if (!isPaused && (e.key.toLowerCase() === 'e' || e.key === 'Enter')) {
                 attemptInteraction();
             }
@@ -2450,31 +2545,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             gamepadStatus.style.display = 'block';
             updateUIText();
         });
-        window.addEventListener("gamepaddisconnected", (e) => {
+        window.addEventListener("gamepaddisconnected", () => {
+            if (connectedGamepad()) return;
             gamepadStatus.style.display = 'none';
+            if (isGamepadModeActive) toggleGamepadMode();
+            else updateUIText();
         });
 
-        // ... (Gamepad vibration - Kept as is)
-        function vibrateGamepad(duration = 50, strong = 0.8, weak = 0.8) {
-            if (vibrationLevel === 0) return;
-            const scale = vibrationLevel === 1 ? 0.5 : 1.0;
-            const s = strong * scale;
-            const w = weak * scale;
-            const gp = navigator.getGamepads()[0];
-            if (gp && gp.vibrationActuator) {
-                gp.vibrationActuator.playEffect("dual-rumble", {
-                    startDelay: 0,
-                    duration: duration,
-                    weakMagnitude: w,
-                    strongMagnitude: s,
-                });
-            }
-        }
-
-        function triggerMobileVibration(duration = 50) {
-            if (vibrationLevel > 0 && navigator.vibrate) {
-                navigator.vibrate(duration);
-            }
+        function vibrateGamepad(duration = 50, strong = .8, weak = .8) {
+            void pulseHaptics(gameSettings.vibration, isGamepadModeActive, duration, strong, weak);
         }
 
         function restartLevel() {
@@ -2493,13 +2572,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             isPaused = false;
             if (audioContext.state === 'suspended') audioContext.resume();
             playAudio('ambiente', true);
-            setAudioVolume('ambiente', musicVolumeSlider.value);
-            setSfxMixVolume(sfxVolumeSlider.value);
+            updateAudioSettings();
             loadLevelById(currentLevelId);
             animate();
         }
 
         function triggerDeathSequence() {
+            doorIAction.hidden = true;
             isPaused = true;
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
@@ -2574,32 +2653,31 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function handleGamepadInput() {
-            const gamepads = navigator.getGamepads();
-            if (!gamepads[0]) return;
-            const gp = gamepads[0];
+            const gp = connectedGamepad();
+            if (!gp) return;
             const deadzone = 0.2;
-            const axisX = gp.axes[0];
-            const axisY = gp.axes[1];
+            const axisX = gp.axes[0] || 0;
+            const axisY = gp.axes[1] || 0;
             joyVector.x = Math.abs(axisX) > deadzone ? axisX : 0;
             joyVector.y = Math.abs(axisY) > deadzone ? -axisY : 0;
-            const shootNow = gp.buttons[0].pressed;
+            const shootNow = !!gp.buttons[0]?.pressed;
             if (shootNow && !prevGamepadButtons[0]) {
                 player.shoot(joyVector);
             }
             prevGamepadButtons[0] = shootNow;
-            const attackNow = gp.buttons[2].pressed;
+            const attackNow = !!gp.buttons[2]?.pressed;
             if (attackNow && !prevGamepadButtons[2]) {
                 handleAttackPressStart();
             } else if (!attackNow && prevGamepadButtons[2]) {
                 handleAttackPressEnd();
             }
             prevGamepadButtons[2] = attackNow;
-            const interactNow = gp.buttons[3].pressed;
+            const interactNow = !!gp.buttons[3]?.pressed;
             if (interactNow && !prevGamepadButtons[3]) {
                 interactPressed = true;
             }
             prevGamepadButtons[3] = interactNow;
-            const pauseNow = gp.buttons[9].pressed;
+            const pauseNow = !!gp.buttons[9]?.pressed;
             if (pauseNow && !prevGamepadButtons[9]) {
                 isPaused ? resumeGame() : pauseGame();
             }
@@ -3213,7 +3291,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.mesh.position.x += this.velocity.x;
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
                 const modular=currentLevelId==='room_1';
-                if(modular) this.mesh.position.x=Math.max(this.minPlayerX,Math.min(this.maxPlayerX,this.mesh.position.x));
+                if (modular) {
+                    const limit = doorIFixtures.doorOpen ? this.maxPlayerX : DOOR_I_ROUTE.woodDoorX - .85;
+                    if (this.mesh.position.x > limit) this.velocity.x = Math.min(0, this.velocity.x);
+                    this.mesh.position.x = Math.max(this.minPlayerX, Math.min(limit, this.mesh.position.x));
+                }
                 const support=modular ? resolveFeet({oldX,oldY,x:this.mesh.position.x,y:this.mesh.position.y,grounded:wasGrounded,velocityY:this.velocity.y,radius:JOZIEL_WALL_RADIUS}) : {y:GAMEPLAY_LANE_FOOT_Y,landed:this.mesh.position.y<=GAMEPLAY_LANE_FOOT_Y};
                 if (modular) {
                     this.mesh.position.x=support.x;
@@ -4012,7 +4094,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 ambientLight.intensity = terrainPreview ? .91 : .59;
                 directionalLight.intensity = terrainPreview ? .85 : .53;
                 doorIAtmosphere = buildDoorIAtmosphere(THREE, scene, {
-                    laneZ: GAMEPLAY_LANE_Z, fireUrl: assetUrls.blueFire, loader: textureLoader,
+                    laneZ: GAMEPLAY_LANE_Z, fireUrl: assetUrls.blueFire, loader: textureLoader, fixtures: doorIFixtures,
                     compactEffects: window.matchMedia('(pointer: coarse)').matches
                         || detectedCpuCores <= 4 || detectedDeviceMemory <= 4,
                     onDrip: distance => {
@@ -5590,6 +5672,14 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 let contact = currentLevelId === 'room_1'
                     ? traceDoorITerrain(start.x, start.y, endX, endY, .22)
                     : null;
+                if (dx && currentLevelId === 'room_1' && !doorIFixtures.doorOpen) {
+                    const doorX = DOOR_I_ROUTE.woodDoorX;
+                    const time = (doorX - Math.sign(dx) * .22 - start.x) / dx;
+                    const y = start.y + time * dy - (groundAt(doorX) - GAMEPLAY_LANE_FOOT_Y);
+                    if (time >= 0 && time <= 1 && y >= -.22 && y <= 4.77) {
+                        contact = Math.min(contact ?? 1, time);
+                    }
+                }
                 if (dx && currentLevelId !== 'room_1') {
                     const boundary = dx < 0 ? player.minPlayerX : player.maxPlayerX;
                     const wallTime = (boundary - start.x) / dx;
