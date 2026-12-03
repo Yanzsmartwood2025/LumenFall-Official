@@ -143,6 +143,10 @@
                         <button id="sfx-toggle" type="button" aria-pressed="false">Silenciar</button>
                         <input type="range" id="sfx-volume" min="0" max="1" step=".05" value=".8">
                     </div>
+                    <div class="audio-setting">
+                        <label for="brightness-level" data-translate-key="brightnessLabel">Iluminación</label>
+                        <input id="brightness-level" type="range" min=".75" max="1.35" step=".05" value="1">
+                    </div>
                     <button id="open-door-i-map" type="button" disabled>Mapa</button>
                 </fieldset>
             </div>
@@ -212,7 +216,7 @@
         });
     </script>
 
-    <script type="module" src="js/game.js?v=portrait-options-run-cycle"></script>
+    <script type="module" src="js/game.js?v=cinematic-menu"></script>
 
     <div id="rotate-device-overlay">
         <div class="rotate-device-message" data-translate-key="rotateDevice">
