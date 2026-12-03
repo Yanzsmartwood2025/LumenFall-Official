@@ -54,6 +54,10 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
         for (let i=0; i<uv.count; i++) uv.setXY(i, uv.getX(i)*6, uv.getY(i)*6);
     }
 
+    for (const { x0, x1, y } of layout.terrain.ceilings || []) {
+        box((x0 + x1) / 2, y - FOOT_OFFSET + 1, laneZ - 1.25, x1 - x0, 2, 3.8, stone);
+    }
+
     const doorMaterials = new Map();
     const recess = own(new THREE.MeshBasicMaterial({ color: 0x10161c }));
     for (const door of layout.doors) {
