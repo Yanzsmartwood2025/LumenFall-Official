@@ -11,6 +11,22 @@ export const ACTION_CLIPS = {
     'idle-gesture': { cols: 8 },
 };
 
+export const IDLE_REST_FRAME = 7;
+export const IDLE_GESTURES = [
+    // A quick glance upward with the actual look held, then settle.
+    [[0, .30], [1, 1.30], [2, .40], [IDLE_REST_FRAME, .28]],
+    // Lead the hand to the chin, pause, then lower the hand.
+    [[3, .32], [4, .36], [5, 1.72], [6, .44], [IDLE_REST_FRAME, .28]],
+];
+
+export function idleGestureFrame(index, elapsed) {
+    for (const [frame, duration] of IDLE_GESTURES[index]) {
+        if (elapsed < duration) return frame;
+        elapsed -= duration;
+    }
+    return null;
+}
+
 export const MELEE_STAGES = [
     { first: 0, last: 3, impact: 2, right: [139, 106], left: [48, 104], damage: .4375, reach: 2.75 },
     { first: 4, last: 5, impact: 5, right: [142, 101], left: [51, 102], damage: .5, reach: 2.8 },
@@ -31,7 +47,8 @@ export function chargeFrame(elapsed, fromFrame = null) {
 export function loadActionTextures(THREE, loader) {
     return Object.fromEntries(Object.entries(ACTION_CLIPS).map(([name, { cols, rows = 1 }]) => {
         const textures = ['right', 'left'].map(direction => {
-            const texture = loader.load(`assets/sprites/aligned/joziel-${name}-${direction}.webp`);
+            const revision = name === 'idle-gesture' ? '?v=idle-directional' : '';
+            const texture = loader.load(`assets/sprites/aligned/joziel-${name}-${direction}.webp${revision}`);
             texture.minFilter = texture.magFilter = THREE.NearestFilter;
             texture.generateMipmaps = false;
             texture.repeat.set(1 / cols, 1 / rows);

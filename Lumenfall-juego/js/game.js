@@ -7,7 +7,7 @@ import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable,
 import { DOOR_I_INTERIORS } from './levels/door-i-interiors.js';
 import { buildDoorIInterior } from './levels/build-door-i-interior.js';
 import { terrainPreview } from './levels/door-i-preview.js';
-import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects, createCombatEffects } from './joziel-actions.js?v=3';
+import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects, createCombatEffects, IDLE_REST_FRAME, IDLE_GESTURES, idleGestureFrame } from './joziel-actions.js?v=4';
 
 let modularTerrain = null;
 let doorIAtmosphere = null;
@@ -47,16 +47,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             right: [[165, 186], [174, 188], [175, 185], [156, 187]],
             left: [[32, 189], [41, 189], [36, 188], [43, 189]],
         };
-        const IDLE_GESTURE_DELAY = () => 8 + 7 * Math.random();
-        const IDLE_GESTURE_FRAME_SECONDS = .25;
-        const IDLE_GESTURE_FRAMES = 8;
+        const firstIdleGestureDelay = () => 6 + 4 * Math.random();
+        const idleGestureInterval = () => 10 + 6 * Math.random();
 
         const assetUrls = {
             runningSprite: 'assets/sprites/aligned/joziel-run-right.webp',
             runningBackSprite: 'assets/sprites/aligned/joziel-run-left.webp',
             runningShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Sombra-correr_128.jpg',
-            idleSprite: 'assets/sprites/aligned/joziel-idle-right.webp',
-            idleBackSprite: 'assets/sprites/aligned/joziel-idle-left.webp',
             idleShadowSprite: 'assets/sprites/Joziel/Sombras-efectos/Idle-sombra_128.jpg',
             attackSprite: 'assets/sprites/aligned/joziel-shoot-right.webp',
             attackBackSprite: 'assets/sprites/aligned/joziel-shoot-left.webp',
@@ -2047,7 +2044,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['fireball_cast', 'assets/audio/characters/joziel/fireball_cast.mp3'],
             ['fireball_impact', 'assets/audio/characters/joziel/fireball_impact.mp3'],
             ['charge', 'assets/audio/characters/joziel/charge.mp3'],
-            ['charge_voice', 'assets/audio/characters/joziel/charge_voice.ogg'],
             ['melee_impact', 'assets/audio/characters/joziel/melee_impact.ogg'],
             ['hurt', 'assets/audio/characters/joziel/hurt.mp3'],
             ['attack_voice', 'assets/audio/characters/joziel/attack_voice.mp3'],
@@ -2886,8 +2882,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
              constructor() {
                 this.runningTexture = textureLoader.load(assetUrls.runningSprite);
                 this.runningBackTexture = textureLoader.load(assetUrls.runningBackSprite);
-                this.idleTexture = textureLoader.load(assetUrls.idleSprite);
-                this.idleBackTexture = textureLoader.load(assetUrls.idleBackSprite);
                 this.attackTexture = textureLoader.load(assetUrls.attackSprite);
                 this.attackBackTexture = textureLoader.load(assetUrls.attackBackSprite);
                 this.jumpTexture = textureLoader.load(assetUrls.jumpSprite);
@@ -2895,8 +2889,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.actionTextures = loadActionTextures(THREE, textureLoader);
 
                 // Configuración de Filtros (Pixel Art)
-                [this.runningTexture, this.runningBackTexture, this.idleTexture, this.idleBackTexture,
-                 this.attackTexture, this.jumpTexture, this.jumpBackTexture].forEach(tex => {
+                [this.runningTexture, this.runningBackTexture, this.attackTexture,
+                 this.jumpTexture, this.jumpBackTexture].forEach(tex => {
                     tex.magFilter = THREE.NearestFilter;
                     tex.minFilter = THREE.NearestFilter;
                 });
@@ -2906,10 +2900,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.runningTexture.repeat.set(0.125, 0.5);
                 // 2. Run (Left): 8x2 Grid (1006x364)
                 this.runningBackTexture.repeat.set(0.125, 0.5);
-
-                // Both idle sheets use horizontal strips with authored facing.
-                this.idleTexture.repeat.set(1/5, 1);
-                this.idleBackTexture.repeat.set(1/6, 1);
 
                 // 5. Jump (Right): 3x2 Grid (664x1014)
                 this.jumpTexture.repeat.set(1/3, 0.5);
@@ -2955,7 +2945,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.chargeExitFrom = 0;
                 this.chargeAura = 0;
                 this.abilities = { doubleJump: true, energy: true };
-                this.idleGestureDelay = IDLE_GESTURE_DELAY();
+                this.idleGestureDelay = firstIdleGestureDelay();
                 this.mesh.position.y = GAMEPLAY_LANE_FOOT_Y;
                 this.mesh.position.z = GAMEPLAY_LANE_Z; // Forward lane
                 this.mesh.scale.set(PLAYER_SCALE, PLAYER_SCALE, 1);
@@ -3008,7 +2998,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             // Idle State Variables
             this.idleTimer = 0;
-            this.gestureFrame = -1;
+            this.idleGestureIndex = 0;
             this.pendingShot = null;
 
             // Suction Particles for Loop Phase
@@ -3067,9 +3057,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.soulCharges = 0;
                 this.soulChargesDisplay = document.getElementById('soul-charges-count');
 
-                // NEW: Idle Sequence Logic
-                this.idleSequence = [1, 2, 3, 4, 3, 2];
-                this.currentSequenceIndex = 0;
             }
 
             addSouls(amount) {
@@ -3293,6 +3280,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.action = null;
                 this.slideEffects.reset();
                 this.combatEffects.reset();
+                this.resetIdleAnimation();
                 this.currentFrame = -1;
                 this.lastFrameTime = 0;
                 this.currentState = this.isGrounded ? 'idle' : 'jumping';
@@ -3330,6 +3318,32 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     (1 - y / 192) * CHARACTER_SPRITE_HEIGHT - GAMEPLAY_LANE_FOOT_Y / PLAYER_SCALE, facing);
                 playAudio('attack_voice', false, stage.damage >= .6 ? .92 : 1.05, .26);
                 this.hitWithMelee(stage);
+            }
+
+            resetIdleAnimation() {
+                if (!this.idleTimer) return;
+                this.idleTimer = 0;
+                this.idleGestureDelay = firstIdleGestureDelay();
+            }
+
+            updateIdleAnimation(deltaTime) {
+                this.idleTimer += deltaTime;
+                const elapsed = this.idleTimer - this.idleGestureDelay;
+                let frame = IDLE_REST_FRAME;
+                if (elapsed >= 0) {
+                    const pose = idleGestureFrame(this.idleGestureIndex, elapsed);
+                    if (pose === null) {
+                        this.idleGestureIndex = (this.idleGestureIndex + 1) % IDLE_GESTURES.length;
+                        this.idleGestureDelay = this.idleTimer + idleGestureInterval();
+                    } else {
+                        frame = pose;
+                    }
+                }
+                if (frame === IDLE_REST_FRAME) {
+                    const ease = Math.min(1, this.idleTimer * 2);
+                    this.mesh.scale.y = PLAYER_SCALE * (1 + .005 * ease * Math.sin(this.idleTimer * 1.7));
+                }
+                this.showActionFrame('idle-gesture', frame);
             }
 
             showActionFrame(name, frame) {
@@ -3380,7 +3394,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         this.chargingState = 'start';
                         this.chargeTime = 0;
                         playAudio('charge', true, .96, .82);
-                        playAudio('charge_voice', false, .97, .88);
                         vibrateGamepad(100, .55, .55);
                     }
                     this.chargeTime += deltaTime;
@@ -3678,12 +3691,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             // -------------------------
 
                 const action = this.action;
-                if (action) {
-                    if (this.idleTimer > 0) this.idleGestureDelay = IDLE_GESTURE_DELAY();
-                    this.idleTimer = 0;
-                    this.gestureFrame = -1;
-                    this.updateAction(deltaTime);
-                }
+                if (action) this.updateAction(deltaTime);
                 const side = this.isFacingLeft ? 'left' : 'right';
                 const boot = action?.name === 'slide' && this.isGrounded ? SLIDE_BOOT[side][action.frame - 5] : null;
                 const groundY = -GAMEPLAY_LANE_FOOT_Y / PLAYER_SCALE;
@@ -3704,10 +3712,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
                 const breathing = this.currentState === 'charging' && this.chargingState === 'loop';
                 this.mesh.scale.y = PLAYER_SCALE * (breathing ? 1 + .009 * Math.sin(this.chargeTime * 6) : 1);
-                if (this.currentState !== 'idle' && this.idleTimer > 0) {
-                    this.idleTimer = 0;
-                    this.idleGestureDelay = IDLE_GESTURE_DELAY();
-                }
+                const idle = !action && this.currentState === 'idle' && this.isGrounded && !isMoving
+                    && !jumpHeld && !down && !controls.attackHeld && Math.abs(this.velocity.x) < .012
+                    && this.crouchFrame === 0;
+                if (!idle) this.resetIdleAnimation();
                 if (action) return;
                 if (this.currentState === 'charging') {
                     this.showActionFrame('charge', this.chargePose);
@@ -3741,36 +3749,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         ? Math.min(4, this.crouchFrame + deltaTime * 14)
                         : Math.max(0, this.crouchFrame - deltaTime * 19);
                     if (this.currentState === 'crouch' || this.currentState === 'idle') {
-                        this.idleTimer = 0;
                         this.showActionFrame('crouch', Math.floor(this.crouchFrame));
                         this.lastFrameTime = 0;
                         return;
                     }
                     this.crouchFrame = 0;
                 }
-                if (this.currentState === 'idle' && this.isGrounded && !isMoving
-                    && joyY <= .5 && !controls.attackHeld && Math.abs(this.velocity.x) < .012) {
-                    this.idleTimer += deltaTime;
-                } else {
-                    if (this.idleTimer > 0) this.idleGestureDelay = IDLE_GESTURE_DELAY();
-                    this.idleTimer = 0;
-                }
-                const elapsedGesture = this.idleTimer - this.idleGestureDelay;
-                const gestureFrame = Math.floor(elapsedGesture / IDLE_GESTURE_FRAME_SECONDS);
-                if (gestureFrame >= 0 && gestureFrame < IDLE_GESTURE_FRAMES) {
-                    if (this.gestureFrame !== gestureFrame) {
-                        this.showActionFrame('idle-gesture', gestureFrame);
-                        this.gestureFrame = gestureFrame;
-                    }
+                if (this.currentState === 'idle') {
+                    if (idle) this.updateIdleAnimation(deltaTime);
+                    else this.showActionFrame('idle-gesture', IDLE_REST_FRAME);
                     return;
                 }
-                if (this.gestureFrame >= 0) {
-                    this.gestureFrame = -1;
-                    this.lastFrameTime = 0;
-                }
 
-                const currentAnimSpeed = this.currentState === 'idle' ? 180
-                    : this.currentState === 'jumping' || this.currentState === 'landing' ? 70
+                const currentAnimSpeed = this.currentState === 'jumping' || this.currentState === 'landing' ? 70
                     : this.currentState === 'shooting' ? 55 : animationSpeed;
 
                 const stateChanged = this.currentState !== previousState;
@@ -3778,7 +3769,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (stateChanged || (directionChanged && this.currentState !== 'charging')) {
                     this.currentFrame = -1;
                     this.lastFrameTime = 0;
-                    this.currentSequenceIndex = -1;
                 }
 
                 const now = Date.now();
@@ -3828,11 +3818,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         finished = this.currentFrame === cols * rows - 1;
                         break;
                     default:
-                        texture = left ? this.idleBackTexture : this.idleTexture;
-                        cols = left ? 6 : 5;
-                        this.currentSequenceIndex = (this.currentSequenceIndex + 1) % this.idleSequence.length;
-                        this.currentFrame = left ? 2 : this.idleSequence[this.currentSequenceIndex];
-                        break;
+                        this.showActionFrame('idle-gesture', IDLE_REST_FRAME);
+                        return;
                 }
 
                 texture.offset.set((this.currentFrame % cols) / cols,
@@ -3841,7 +3828,6 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.standardMaterial.map = texture;
                 if (finished) {
                     this.currentState = this.isGrounded ? 'idle' : 'jumping';
-                    this.currentSequenceIndex = -1;
                     this.currentFrame = -1;
                 }
             }

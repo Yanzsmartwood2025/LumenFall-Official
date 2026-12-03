@@ -46,8 +46,8 @@ Los atlas de personaje usan celdas RGBA de 192 × 192 px y hojas propias por lad
 
 | Acción | Hoja o prefijo en `assets/sprites/aligned` | Cuadros por lado | Activación y transición |
 |---|---|---|---|
-| Reposo y respiración | `joziel-idle-` | 5 derecha, 6 izquierda | Conservar la última dirección. Usa el reposo existente. |
-| Gesto de inactividad | `joziel-idle-gesture-` | 8 | Una vez después de 8–15 s quieta. Dura 2 s e interrumpe al actuar. |
+| Reposo y respiración | `joziel-idle-gesture-` | 8 por lado | Mantiene la última dirección con la última pose de cada fila y respiración sutil. |
+| Gesto de inactividad | `joziel-idle-gesture-` | 8 por lado | Al quedar quieta, espera 6–10 s. Alterna la mirada hacia arriba y la mano al mentón, con 10–16 s de reposo entre gestos. |
 | Carrera | `joziel-run-` | cuadrícula de 8 × 2 | Joystick horizontal o flechas. Ciclo existente. |
 | Agacharse | `joziel-crouch-` | 8 | Joystick abajo o ↓. Entra en unos 0,29 s, sostiene la postura y se incorpora al soltar cuando hay altura. |
 | Gatear | `joziel-crawl-` | 9 | Desde agachada, mantener abajo y avanzar. Entrada y ciclo de 4 poses a 9 fps. |
