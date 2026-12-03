@@ -2,6 +2,7 @@
     position: absolute;
     inset: 0;
     isolation: isolate;
+    z-index: 2;
     overflow: hidden;
     color: #fff;
     background: #030509;
@@ -13,6 +14,12 @@
     display: grid;
     place-items: center;
 }
+.title-screen__start {
+    min-width: 140px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.title-screen__start:active { opacity: .75; }
 .title-screen__card img {
     animation: title-reveal .65s ease-out both;
 }

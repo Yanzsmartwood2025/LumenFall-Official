@@ -39,7 +39,8 @@ export default function App() {
   };
 
   return (
-    <div className={`relative h-screen w-screen overflow-hidden bg-void ${phase !== 'playing' ? 'z-[10001]' : 'z-0'}`}>
+    <div className="relative h-screen w-screen overflow-hidden bg-void"
+      style={{ zIndex: phase === 'playing' ? 0 : 11000 }}>
       <GameCanvas onMount={handleCanvasMount} />
 
       {phase === 'loading' && (
