@@ -165,7 +165,7 @@
     },
     {
       "id": "idle-gesture",
-      "status": "selected",
+      "status": "alternate",
       "source": "sources/idle-gesture.png",
       "originalName": "1000261781.png",
       "sourceSha256": "bcf87b6747027a3419e6233b84cc2830f3b327db4257f8af81715402370beed9",
@@ -457,6 +457,41 @@
             724
           ],
           "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-double-jump-left.webp"
+        }
+      }
+    },
+    {
+      "id": "idle-directional",
+      "status": "selected",
+      "source": "sources/idle-directional.png",
+      "originalName": "1000261781(1).png",
+      "sourceSha256": "aa42e6cb62e63feed55e063a63c63fe5091e446ddd4537b103bef1d666ec2222",
+      "sourceSize": [
+        2048,
+        682
+      ],
+      "directions": {
+        "right": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            0,
+            2048,
+            341
+          ],
+          "tattooReview": false,
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-idle-gesture-right.webp"
+        },
+        "left": {
+          "frameCount": 8,
+          "sourceBand": [
+            0,
+            341,
+            2048,
+            682
+          ],
+          "tattooReview": false,
+          "gameAtlas": "../../../Lumenfall-juego/assets/sprites/aligned/joziel-idle-gesture-left.webp"
         }
       }
     }
