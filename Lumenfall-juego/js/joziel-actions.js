@@ -1,12 +1,32 @@
 export const ACTION_CLIPS = {
     slide: { cols: 7, rows: 2, first: 3, fps: 14 },
-    melee: { cols: 8, fps: 14 },
+    melee: { cols: 8, fps: 10 },
+    crawl: { cols: 9 },
+    'double-jump': { cols: 8, fps: 16 },
     lever: { cols: 8, fps: 13 },
-    'hurt-front': { cols: 9, fps: 13 },
-    'hurt-back': { cols: 10, fps: 14 },
+    'hurt-front': { cols: 9, fps: 7 },
+    'hurt-back': { cols: 10, fps: 7 },
     charge: { cols: 8 },
     crouch: { cols: 8 },
+    'idle-gesture': { cols: 8 },
 };
+
+export const MELEE_STAGES = [
+    { first: 0, last: 3, impact: 2 },
+    { first: 4, last: 5, impact: 5 },
+    { first: 6, last: 7, impact: 6 },
+];
+
+export const CHARGE_POSE = 6;
+const CHARGE_ENTER_SECONDS = .44;
+const CHARGE_EXIT_SECONDS = .33;
+
+// The end frame is the neutral reset in the artist's strip. Rewind from the
+// actual held pose so releasing mid-windup also has a continuous exit.
+export function chargeFrame(elapsed, fromFrame = null) {
+    if (fromFrame === null) return Math.min(CHARGE_POSE, Math.floor(elapsed * (CHARGE_POSE + 1) / CHARGE_ENTER_SECONDS));
+    return Math.max(0, fromFrame - Math.floor(elapsed * (CHARGE_POSE + 1) / CHARGE_EXIT_SECONDS));
+}
 
 export function loadActionTextures(THREE, loader) {
     return Object.fromEntries(Object.entries(ACTION_CLIPS).map(([name, { cols, rows = 1 }]) => {
