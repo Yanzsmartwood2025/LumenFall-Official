@@ -15,28 +15,64 @@
         section { width: min(100%, 50rem); padding: clamp(1.25rem, 5vw, 4rem); }
         h1 { margin: 0; font: clamp(2rem, 8vw, 4rem) Georgia, serif; }
         p { margin: .6rem 0 1rem; color: #d0ddec; }
-        audio { display: block; width: min(100%, 32rem); }
-        #audio-error { margin-bottom: 0; color: #f3c8b9; }
+        button {
+            padding: .65rem 1.15rem;
+            border: 1px solid #8bb8d7;
+            border-radius: .3rem;
+            background: #0c1a27;
+            color: inherit;
+            cursor: pointer;
+            font: inherit;
+        }
+        #flame { object-fit: contain; background: #08090d; }
+        main:has(#flame:not([hidden]))::before { display: none; }
+        #intro-error { margin-bottom: 0; color: #f3c8b9; }
         a { color: #c4eaff; }
     </style>
 </head>
 <body>
     <main>
         <img class="scene" src="./assets/ui/Intro.jpg" alt="">
-        <section aria-label="Prueba de audio de la introducción">
+        <video id="flame" class="scene" playsinline preload="none" hidden aria-label="Flama azul sobre humo oscuro">
+            <source src="https://bunker-media-origin.tail6132e1.ts.net/v1/media/lumenfall/255dd3d1108a82e1c8ad01348f9d15b574e920983e7c420c30b44f294a58493b.mp4" type="video/mp4">
+        </video>
+        <section aria-label="Prueba de la introducción">
             <h1>Lumenfall</h1>
-            <p>Intro de prueba · Digital Signal desde Oracle</p>
-            <audio id="intro-audio" controls preload="none" aria-label="Digital Signal">
-                <source src="https://bunker-media-origin.tail6132e1.ts.net/v1/media/ajnliq128/6f4b5e920f692bb1bebd5651d0ef683d89dab1fd56b8f9286b94acf6c48e39cd.wav" type="audio/wav">
-            </audio>
-            <p id="audio-error" role="status" hidden>El audio no se pudo cargar. <a href="https://bunker-media-origin.tail6132e1.ts.net/v1/media/ajnliq128/6f4b5e920f692bb1bebd5651d0ef683d89dab1fd56b8f9286b94acf6c48e39cd.wav">Abrir el audio en Oracle</a></p>
+            <p><button id="play-intro" type="button">Reproducir intro</button></p>
+            <p id="intro-error" role="status" hidden>El video no se pudo reproducir. <a href="https://bunker-media-origin.tail6132e1.ts.net/v1/media/lumenfall/255dd3d1108a82e1c8ad01348f9d15b574e920983e7c420c30b44f294a58493b.mp4">Abrir el video en Oracle</a></p>
         </section>
     </main>
     <script type="module">
-        const player = document.getElementById('intro-audio');
-        player.querySelector('source').addEventListener('error', () => {
-            document.getElementById('audio-error').hidden = false;
+        const flame = document.getElementById('flame');
+        const play = document.getElementById('play-intro');
+        const title = document.querySelector('h1');
+        const error = document.getElementById('intro-error');
+
+        function showTitle() {
+            flame.hidden = true;
+            title.hidden = false;
+            play.hidden = false;
+            play.textContent = 'Volver a ver la intro';
+            play.focus();
+        }
+
+        function playbackFailed() {
+            showTitle();
+            error.hidden = false;
+        }
+
+        play.addEventListener('click', () => {
+            if (!flame.paused) return;
+            flame.hidden = false;
+            title.hidden = true;
+            play.hidden = true;
+            error.hidden = true;
+            flame.currentTime = 0;
+            flame.play().catch(playbackFailed);
         });
+        flame.addEventListener('ended', showTitle);
+        flame.addEventListener('error', playbackFailed);
+        flame.querySelector('source').addEventListener('error', playbackFailed);
     </script>
 </body>
 </html>
