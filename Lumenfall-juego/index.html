@@ -178,6 +178,7 @@
             function isLocalPlayAllowed() {
                 const host = window.location.hostname;
                 const params = new URLSearchParams(window.location.search);
+                if (params.get('mode') === 'live') return false;
                 return host === 'localhost'
                     || host === '127.0.0.1'
                     || (/^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(host) && params.get('guest') === '1');
