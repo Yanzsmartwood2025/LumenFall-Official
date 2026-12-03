@@ -14,8 +14,8 @@ La ruta empieza en el calabozo y desciende al laboratorio por un ascensor de cad
 | 08 | Puerta de hierro | Requiere impulso aéreo. Al abrir, conecta con 19 | Puerta visible, conexión pendiente |
 | 09 | Repisa de la palanca | Activa el pestillo de 10 | Jugable |
 | 10 | Puerta de roble | Abre con la palanca de 09. Da acceso al descanso de 11 | Jugable |
-| 11 | Descanso del ascensor | Vestíbulo corto. Puerta de hierro hacia 12 | Jugable |
-| 12 | Pozo de cadenas | Ascensor animado hacia 13, con regreso al acceso superior | Jugable |
+| 11 | Descanso del ascensor | La misma puerta de roble conduce al pozo 12 | Jugable |
+| 12 | Pozo de cadenas | Plataforma de cadenas en ambos sentidos. Una puerta en cada descanso hacia 11 y 13 | Jugable |
 | 13 | Vestíbulo subterráneo | Puerta de regreso al pozo y puerta de acceso a 14 | Jugable |
 | 14 | Laboratorio alquímico | Puerta a 15. Punto de control previsto | Sala jugable |
 | 15 | Cisterna rota | Segundo puente, repisa de recuperación y gradas. Futura conexión a 16 | Sala jugable |

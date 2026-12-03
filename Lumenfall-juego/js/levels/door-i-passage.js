@@ -34,7 +34,6 @@ export function buildDoorIPassage(THREE, parent, own, { laneZ, stone, woodDoorMa
     const woodDoor = doorway('door-i-oak-door', doorX, laneZ - 1.10, 3.08, 4.55, oak);
     const ironX = 75.8;
     doorway('door-i-iron-door', ironX, laneZ - 1.55, 2.22, 3.64, iron);
-    doorway('door-i-shaft-door', 93.15, laneZ - 1.65, 2.23, 3.85, iron);
 
     const leverX = 78.75;
     const leverY = groundAt(leverX) - FOOT_OFFSET;

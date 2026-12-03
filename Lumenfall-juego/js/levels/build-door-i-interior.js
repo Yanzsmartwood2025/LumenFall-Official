@@ -3,19 +3,22 @@ import { FOOT_OFFSET, groundAt } from './modular-terrain.js';
 
 const artRoot = 'assets/textures/door-i/';
 
-export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fireUrl }) {
+export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fireUrl, initialDock = 'upper' }) {
     const resources = new Set();
     const own = resource => (resources.add(resource), resource);
     const root = new THREE.Group();
     root.name = id;
     const fixtures = [];
+    const dockDoors = [];
+    let dock = initialDock;
     function texture(name, repeat = false) {
         const map = own(loader.load(name));
         map.encoding = THREE.sRGBEncoding;
         if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
         return map;
     }
-    const floorY = x => groundAt(x, layout.terrain) - FOOT_OFFSET;
+    const terrainAt = position => position === 'lower' ? layout.lowerTerrain : layout.terrain;
+    const floorY = (x, position = 'upper') => groundAt(x, terrainAt(position)) - FOOT_OFFSET;
     const rear = laneZ - 5.8;
     const stoneMap = texture(artRoot + 'weathered-wall.webp', true);
     const slabMap = texture(artRoot + 'fractured-floor.webp', true);
@@ -38,9 +41,10 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
             '#include <map_fragment>\ndiffuseColor.rgb = pow(diffuseColor.rgb, vec3(.83));');
     };
-    const span = layout.terrain.maxX - layout.terrain.minX;
+    const rightWall = layout.lowerTerrain?.maxX ?? layout.terrain.maxX;
+    const span = rightWall - layout.terrain.minX;
     mesh(new THREE.PlaneGeometry(span + 33, layout.lift ? 33 : 25),backdrop,0,layout.lift ? 10 : 6.7,rear - 1.9);
-    for (const x of [layout.terrain.minX, layout.terrain.maxX]) {
+    for (const x of [layout.terrain.minX, rightWall]) {
         const side = Math.sign(x);
         box(x + side*.45,6,rear + 2.9,.85,20,6.2,stone);
         const cap = box(x + side*9.1,5.5,laneZ - 2.6,18,20,1.2,stone);
@@ -50,7 +54,7 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
 
     const doorMaterials = new Map();
     for (const door of layout.doors) {
-        const y = floorY(door.x);
+        const y = floorY(door.x, door.dock);
         const rootZ = laneZ - 1.45;
         if (!doorMaterials.has(door.material)) {
             const filename = door.material === 'oak' ? 'oak-passage-door.webp' : 'iron-passage-door.webp';
@@ -58,9 +62,16 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
                 map: texture(artRoot + filename), color: 0xafb0b1, roughness: .84, emissive: 0x161719
             })));
         }
-        box(door.x,y + 2.02,rootZ,2.7,4.04,.36,doorMaterials.get(door.material));
-        for (const sign of [-1,1]) box(door.x+sign*1.58,y+2.14,rootZ-.03,.43,4.3,.75,stone);
-        box(door.x,y+4.36,rootZ-.06,3.57,.48,.75,stone);
+        const frame = new THREE.Group();
+        if (door.dock) {
+            frame.name = `door-i-lift-door-${door.dock}`;
+            dockDoors.push({ dock: door.dock, frame });
+            frame.visible = door.dock === dock;
+        }
+        root.add(frame);
+        box(door.x,y + 2.02,rootZ,2.7,4.04,.36,doorMaterials.get(door.material),frame);
+        for (const sign of [-1,1]) box(door.x+sign*1.58,y+2.14,rootZ-.03,.43,4.3,.75,stone,frame);
+        box(door.x,y+4.36,rootZ-.06,3.57,.48,.75,stone,frame);
         fixtures.push({ ...door, type: 'door', y: y + FOOT_OFFSET });
     }
 
@@ -69,8 +80,12 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     const blue = own(new THREE.SpriteMaterial({ map: flameMap, color: 0x54a8ff,
         blending: THREE.AdditiveBlending, depthWrite: false }));
     const iron = own(new THREE.MeshStandardMaterial({ color: 0x5e6972, roughness: .88, metalness: .33, emissive: 0x141a26 }));
-    const flames = layout.torches.map(x => {
-        const y = floorY(x) + 2.9;
+    const torchSites = [
+        ...layout.torches.map(x => ({ x, position: 'upper' })),
+        ...(layout.lowerTorches || []).map(x => ({ x, position: 'lower' }))
+    ];
+    const flames = torchSites.map(({ x, position }) => {
+        const y = floorY(x, position) + 2.9;
         box(x,y-.49,rear+1.2,.24,1.02,.34,iron);
         mesh(new THREE.CylinderGeometry(.24,.12,.27,7),iron,x,y-.20,rear+1.34);
         const sprite = new THREE.Sprite(blue);
@@ -82,19 +97,65 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     root.add(torch);
 
     let liftPlatform;
+    let chains;
+    const linkSpacing = .282;
+    const chainTop = 24.3;
+    function trimChains() {
+        const last = Math.floor((chainTop + chains.position.y - liftPlatform.position.y - .73) / linkSpacing);
+        chains.count = (last + 1) * 2;
+    }
     if (layout.lift) {
         const { x, width } = layout.lift;
+        const rust = own(new THREE.MeshStandardMaterial({
+            color: 0x5a4237, roughness: .87, metalness: .35, emissive: 0x170d08
+        }));
+        const planks = own(new THREE.BoxGeometry(.51,.27,3.44));
+        const boards = new THREE.InstancedMesh(planks, wood, 9);
+        boards.frustumCulled = false;
+        const pose = new THREE.Object3D();
+        for (let i=0; i<boards.count; i++) {
+            pose.position.set((i-4)*.54,-.135,0);
+            pose.rotation.y = Math.sin(i*7)*.014;
+            pose.updateMatrix();
+            boards.setMatrixAt(i,pose.matrix);
+            const shade = .76 + Math.cos(i*4.1)*.15;
+            boards.setColorAt(i,new THREE.Color(shade,shade,shade));
+        }
         liftPlatform = new THREE.Group();
         liftPlatform.name = 'door-i-lift-platform';
-        liftPlatform.position.set(x,floorY(x),laneZ - .92);
+        liftPlatform.position.set(x,floorY(x,dock),laneZ-.91);
+        liftPlatform.add(boards);
         root.add(liftPlatform);
-        box(0,-.15,0,width,.3,3.38,wood,liftPlatform);
-        for (const sign of [-1, 1]) {
-            box(sign*2.1,.55,-1.2,.2,1.1,.24,iron,liftPlatform);
-            box(x+sign*2.18,5.8,laneZ-2.2,.10,24,.12,iron);
+
+        const half = width/2;
+        for (const z of [-1.54,1.54]) box(0,-.25,z,width,.25,.23,rust,liftPlatform);
+        for (const sign of [-1,1]) {
+            box(sign*(half-.22),.44,-1.22,.16,1.38,.29,rust,liftPlatform);
+            const brace = box(sign*(half-.39),-.23,0,.19,.47,3.42,rust,liftPlatform);
+            brace.rotation.x = sign*.04;
         }
-        box(0,.63,-1.23,4.22,.11,.15,iron,liftPlatform);
-        fixtures.push({ ...layout.lift, type: 'lift', y: floorY(x) + FOOT_OFFSET });
+        box(0,.83,-1.23,width-.48,.16,.22,wood,liftPlatform);
+
+        // Alternating oval links interlock, rather than reading as two straight rails.
+        const link = own(new THREE.TorusGeometry(.151,.042,5,10));
+        link.scale(.9,1.42,1);
+        const linksPerSide = 91;
+        chains = new THREE.InstancedMesh(link,rust,linksPerSide*2);
+        chains.name = 'door-i-lift-chains';
+        chains.frustumCulled = false;
+        for (let side=0; side<2; side++) {
+            for (let i=0; i<linksPerSide; i++) {
+                const sign = side === 0 ? -1 : 1;
+                pose.position.set(x+sign*(half-.23)+Math.sin(i*.48)*.016,chainTop-i*linkSpacing,laneZ-2.12);
+                pose.rotation.set(Math.sin(i*1.12)*.07,i%2===0?.10:Math.PI/2+.26,Math.cos(i*.7)*.05);
+                pose.updateMatrix();
+                chains.setMatrixAt(i*2+side,pose.matrix);
+                const shade = .80 + Math.sin(i*8.3)*.14;
+                chains.setColorAt(i*2+side,new THREE.Color(shade,shade*.97,shade*.91));
+            }
+        }
+        trimChains();
+        root.add(chains);
     }
     if (layout.art === 'laboratory') {
         for (const x of [-4,4.5]) {
@@ -126,24 +187,35 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     return {
         maps: { topMap: slabMap, sideMap: stoneMap },
         get riding() { return ride !== null; },
+        get rideElapsed() { return elapsed; },
+        get dock() { return dock; },
         actionAt(position) {
-            return fixtures.find(f => Math.abs(f.x-position.x) < (f.type === 'lift' ? 2.3 : 2.05)
-                && Math.abs(f.y-position.y) < 1.45);
+            if (ride) return null;
+            if (liftPlatform && Math.abs(layout.lift.x-position.x) < 2.25
+                && Math.abs(groundAt(layout.lift.x,terrainAt(dock))-position.y) < 1.1) {
+                return { type: 'lift', direction: dock === 'upper' ? 'down' : 'up' };
+            }
+            return fixtures.find(f => (!f.dock || f.dock === dock)
+                && Math.abs(f.x-position.x) < 2.05 && Math.abs(f.y-position.y) < 1.45);
         },
         rideLift(player, onArrival) {
-            if (!liftPlatform || ride) return;
+            if (!liftPlatform || ride || !player.isGrounded) return false;
             elapsed = 0;
-            ride = { player, onArrival, platformY: liftPlatform.position.y, playerY: player.mesh.position.y };
+            const destination = dock === 'upper' ? 'lower' : 'upper';
+            ride = { player, onArrival, destination, from: floorY(layout.lift.x,dock),
+                to: floorY(layout.lift.x,destination) };
             player.velocity.set(0,0,0);
             player.pendingShot = null;
             player.currentState = 'idle';
             player.mesh.position.x = layout.lift.x;
+            player.mesh.position.y = ride.from+FOOT_OFFSET;
+            return true;
         },
         update(dt, view) {
             time += dt;
             let nearest = null;
             for (const flame of flames) {
-                const distance = Math.abs(flame.position.x-view.x);
+                const distance = Math.hypot(flame.position.x-view.x, (flame.position.y-view.y+3)*.75);
                 flame.visible = distance <= view.halfWidth(flame.position.z)+.8;
                 if (flame.visible) {
                     const scale = .82 + Math.sin(time * 15 + flame.position.x) * .085;
@@ -167,15 +239,21 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
             }
             if (ride) {
                 elapsed += dt;
-                const t = Math.min(1, elapsed / 1.45);
-                const drop = layout.lift.drop * t*t*(3-2*t);
-                liftPlatform.position.y = ride.platformY-drop;
-                ride.player.mesh.position.y = ride.playerY-drop;
+                const t = Math.min(1, elapsed / layout.lift.duration);
+                const movement = t*t*(3-2*t);
+                const y = ride.from+(ride.to-ride.from)*movement;
+                liftPlatform.position.y = y;
+                chains.position.y = ((y-ride.from)% linkSpacing) * Math.sin(Math.PI*t);
+                ride.player.mesh.position.y = y+FOOT_OFFSET;
                 if (t === 1) {
-                    const { onArrival } = ride;
+                    const { onArrival, destination } = ride;
+                    dock = destination;
                     ride = null;
+                    chains.position.y = 0;
+                    dockDoors.forEach(door => { door.frame.visible = door.dock === dock; });
                     onArrival();
                 }
+                trimChains();
             }
         },
         dispose() {

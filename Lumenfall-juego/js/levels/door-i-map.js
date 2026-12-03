@@ -80,11 +80,13 @@ export function createDoorIMap({ pause, menu, language, location, passageOpen, v
         get open() { return dialog.open; },
         refresh,
         enableOptions() { refresh(); options.hidden = false; },
-        acquire() {
+        acquire({ announce = true } = {}) {
             if (acquired) return;
             acquired = true;
-            pause();
-            open(true);
+            if (announce) {
+                pause();
+                open(true);
+            } else refresh();
         }
     };
 }

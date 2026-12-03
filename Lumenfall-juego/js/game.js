@@ -161,7 +161,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function getAudioBusForName(name) {
             if (name === 'ambiente' || name === 'door_i_wind' || name === 'door_i_rain' || name === 'door_i_bat' || name === 'door_i_monster_cue') return ambienceAudioBus;
             if (name.startsWith('enemy1_')) return enemyAudioBus;
-            if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('door_i_moan_') || name === 'door_i_drip' || name.startsWith('thunder_')) {
+            if (name === 'puerta' || name === 'fantasma_lamento' || name.startsWith('door_i_moan_') || name === 'door_i_drip' || name.startsWith('door_i_lift_') || name.startsWith('thunder_')) {
                 return worldAudioBus;
             }
             return playerAudioBus;
@@ -486,7 +486,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
         let currentLevelId = 'dungeon_1';
         function modularLayout(id = currentLevelId) {
-            return id === 'room_1' ? DOOR_I : DOOR_I_INTERIORS[id]?.terrain;
+            if (id === 'room_1') return DOOR_I;
+            const interior = DOOR_I_INTERIORS[id];
+            return id === 'door_i_shaft' && id === currentLevelId && doorIInterior?.dock === 'lower'
+                ? interior.lowerTerrain : interior?.terrain;
         }
         let isPaused = false;
         let isTransitioning = false;
@@ -709,11 +712,25 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             if (interactableObject.type === 'door-i-module') {
                 const { fixture } = interactableObject;
-                playAudio('puerta', false, fixture.type === 'lift' ? .67 : 1);
-                doorIAction.hidden = true;
                 if (fixture.type === 'lift') {
-                    doorIInterior.rideLift(player, () => triggerTransition(fixture.to, fixture.spawn));
-                } else triggerTransition(fixture.to, fixture.spawn);
+                    const started = doorIInterior.rideLift(player, () => {
+                        stopAudio('door_i_lift_chain');
+                        playAudio('door_i_lift_stop', false, 1, .68);
+                        const landing = modularLayout();
+                        player.minPlayerX = landing.minX;
+                        player.maxPlayerX = landing.maxX;
+                        player.isGrounded = true;
+                    });
+                    if (started) {
+                        doorIAction.hidden = true;
+                        resetJoystick();
+                        isAttackButtonPressed = false;
+                        playAudio('door_i_lift_chain', false, 1, .72);
+                    }
+                } else {
+                    playAudio('puerta');
+                    triggerTransition(fixture.to, fixture.spawn);
+                }
                 return;
             }
             if (interactableObject.type === 'door-i-fixture') {
@@ -1682,7 +1699,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 const fixture = doorIAtmosphere?.actionAt(player.mesh.position);
                 const moduleDoor = doorIInterior?.actionAt(player.mesh.position);
                 const shaftEntrance = currentLevelId === 'room_1' && doorIFixtures.doorOpen
-                    && player.mesh.position.x > 91.4 && Math.abs(player.mesh.position.y - 9.4) < 1.6;
+                    && Math.abs(player.mesh.position.x-DOOR_I_ROUTE.woodDoorX) < 2.6
+                    && Math.abs(player.mesh.position.y-groundAt(DOOR_I_ROUTE.woodDoorX)) < 1.6;
                 doorIAction.hidden = !fixture && !moduleDoor && !shaftEntrance;
                 if (fixture) {
                     const actionKey = fixture === 'lever' ? 'leverAction' : fixture === 'iron' ? 'inspectAction' : 'doorAction';
@@ -1694,7 +1712,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (moduleDoor || shaftEntrance) {
                     const entrance = { type: 'door', to: 'door_i_shaft', spawn: -7.25 };
                     const connection = moduleDoor || entrance;
-                    const actionKey = connection.type === 'lift' ? 'descendAction' : shaftEntrance ? 'shaftAction' : 'crossAction';
+                    const actionKey = connection.type === 'lift'
+                        ? (connection.direction === 'up' ? 'ascendAction' : 'descendAction')
+                        : (shaftEntrance ? 'shaftAction' : 'crossAction');
                     doorIAction.textContent = translations[currentLanguage][actionKey];
                     isNearInteractable = true;
                     interactableObject = { type: 'door-i-module', fixture: connection };
@@ -1860,7 +1880,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 hapticUnavailable: "El navegador o el dispositivo no permite vibrar.",
                 hapticSent: "Pulso enviado.", hapticOff: "Vibración desactivada.",
                 mute: "Silenciar", unmute: "Activar sonido",
-                descendAction: "Bajar en ascensor", shaftAction: "Entrar al pozo", crossAction: "Cruzar puerta",
+                descendAction: "Bajar en ascensor", ascendAction: "Subir en ascensor", shaftAction: "Entrar al pozo", crossAction: "Cruzar puerta",
                 leverAction: "Bajar palanca", doorAction: "Abrir puerta", inspectAction: "Examinar puerta",
                 leverUsed: "El pestillo de madera queda libre.",
                 woodLocked: "Un pestillo bloquea la puerta. Busca la palanca.",
@@ -1892,7 +1912,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 hapticUnavailable: "The browser or device does not allow vibration.",
                 hapticSent: "Pulse sent.", hapticOff: "Vibration is off.",
                 mute: "Mute", unmute: "Unmute",
-                descendAction: "Lower lift", shaftAction: "Enter shaft", crossAction: "Go through door",
+                descendAction: "Lower lift", ascendAction: "Raise lift", shaftAction: "Enter shaft", crossAction: "Go through door",
                 leverAction: "Pull lever", doorAction: "Open door", inspectAction: "Inspect door",
                 leverUsed: "The wooden door is unlatched.",
                 woodLocked: "The door is latched. Look for the lever.",
@@ -1971,6 +1991,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             ['door_i_monster_cue', 'assets/audio/ambience/door-i-monster-cue.mp3'],
             ['door_i_rain', 'assets/audio/ambience/door-i-rain.mp3'],
             ['door_i_drip', 'assets/audio/ambience/door-i-drip.mp3'],
+            ['door_i_lift_chain', 'assets/audio/sfx/lift-chain.mp3'],
+            ['door_i_lift_stop', 'assets/audio/sfx/lift-stop.mp3'],
             ['door_i_bat', 'assets/audio/ambience/door-i-bat.mp3'],
             ['door_i_wind', 'assets/audio/ambience/door-i-wind.mp3'],
             ...DOOR_I_MOANS.map((name, index) => [name, 'assets/audio/ambience/door-i-moan-' + index + '.mp3']),
@@ -2111,7 +2133,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     player = new Player();
                     window.player = player;
                     doorIMap.enableOptions();
-                    if(terrainPreview) currentLevelId='room_1';
+                    if (terrainPreview) {
+                        currentLevelId = 'room_1';
+                        firstFlameTriggered = true;
+                        completedRooms.room_1 = true;
+                        window.firstKillHappened = true;
+                        doorIMap.acquire({ announce: false });
+                    }
                     loadLevelById(currentLevelId);
                     animate();
                     const status=document.getElementById('terrain-preview-status'); if(status)status.hidden=true;
@@ -2138,6 +2166,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             stopAudio('door_i_monster_cue');
             DOOR_I_MOANS.forEach(stopAudio);
             stopAudio('pasos');
+            stopAudio('door_i_lift_chain');
+            stopAudio('door_i_lift_stop');
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             animationFrameId = null;
             pauseMenu.classList.add('active');
@@ -2154,6 +2184,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (!isPaused || doorIMap.open || player?.health <= 0) return;
             isPaused = false;
             playAudio('ambiente', true);
+            if (doorIInterior?.riding) {
+                playAudio('door_i_lift_chain', false, 1, .72, doorIInterior.rideElapsed);
+            }
             pauseMenu.classList.remove('active');
             cancelAnimationFrame(pausedGamepadFrame);
             pausedGamepadFrame = 0;
@@ -4142,18 +4175,24 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (interactPromptMesh) interactPromptMesh.visible = false;
         }
 
-        function loadLevel(levelData) {
+        function loadLevel(levelData, liftDock) {
             const interior = DOOR_I_INTERIORS[levelData.id];
             if (interior) {
                 ambientLight.intensity = .81;
                 directionalLight.intensity = .56;
                 doorIInterior = buildDoorIInterior(THREE, scene, {
                     id: levelData.id, layout: interior, laneZ: GAMEPLAY_LANE_Z,
-                    loader: textureLoader, fireUrl: assetUrls.blueFire
+                    loader: textureLoader, fireUrl: assetUrls.blueFire, initialDock: liftDock
                 });
-                modularTerrain = buildTerrain(THREE, scene, {
-                    ...doorIInterior.maps, laneZ: GAMEPLAY_LANE_Z, layout: interior.terrain, sheen: false
-                });
+                const decks = [interior.terrain, interior.lowerTerrain].filter(Boolean).map(layout =>
+                    buildTerrain(THREE, scene, {
+                        ...doorIInterior.maps, laneZ: GAMEPLAY_LANE_Z, layout, sheen: false
+                    })
+                );
+                modularTerrain = {
+                    update(left, right) { decks.forEach(deck => deck.update(left, right)); },
+                    dispose() { decks.forEach(deck => deck.dispose()); }
+                };
                 visitedDoorIModules.add(levelData.id);
                 dustSystem = null;
                 return;
@@ -4292,7 +4331,11 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function loadLevelById(levelId, spawnX = null) {
             const levelData = MAPS[levelId];
             if (!levelData) return;
-            const layout = modularLayout(levelId);
+            const returningToLowerDock = levelId === 'door_i_shaft'
+                && (currentLevelId === 'door_i_vestibule'
+                    || (currentLevelId === levelId && doorIInterior?.dock === 'lower'));
+            const liftDock = returningToLowerDock ? 'lower' : 'upper';
+            const layout = returningToLowerDock ? DOOR_I_INTERIORS.door_i_shaft.lowerTerrain : modularLayout(levelId);
             const touchingModular = Boolean(modularLayout() || layout);
             if (modularTerrain) {
                 modularTerrain.dispose();
@@ -4304,6 +4347,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 stopDoorIStormAudio();
                 stopAudio('door_i_wind');
                 stopAudio('door_i_bat');
+                stopAudio('door_i_lift_chain');
+                stopAudio('door_i_lift_stop');
                 DOOR_I_MOANS.forEach(stopAudio);
                 setAudioVolume('ambiente', .8);
                 directionalLight.intensity = .5;
@@ -4345,7 +4390,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             }
             // --- NIGHTMARE LOGIC END ---
 
-            loadLevel(levelData); // This calls createTorch.
+            loadLevel(levelData, liftDock);
 
             if (isNightmareRoom) {
                 // Remove the default lit torches at the exit (x=0) if not cleared.

@@ -3,16 +3,21 @@ const terrace = (id, x0, x1, y0) => ({ id, x0, x1, y0, y1: y0 });
 export const DOOR_I_INTERIORS = {
     door_i_shaft: {
         name: { es: 'Pozo de cadenas', en: 'Chain shaft' }, art: 'shaft',
-        terrain: { minX: -10, maxX: 8, entryX: -7.25, upper: [], ground: [
+        terrain: { minX: -10, maxX: 3.6, entryX: -7.25, upper: [], ground: [
             terrace('shaft-landing', -10, -2.5, 9.4),
-            terrace('lift-deck', -2.5, 2.5, 9.4),
-            terrace('shaft-edge', 2.5, 8, 9.4)
+            terrace('lift-deck', -2.5, 2.5, 9.4)
+        ] },
+        lowerTerrain: { minX: -3.6, maxX: 8, entryX: 5.65, upper: [], ground: [
+            terrace('lift-deck', -2.5, 2.5, 2.1),
+            terrace('shaft-lower-landing', 2.5, 8, 2.1)
         ] },
         doors: [
-            { x: -7.8, to: 'room_1', spawn: 92.25, material: 'oak' }
+            { x: -7.8, to: 'room_1', spawn: 91.05, material: 'oak', dock: 'upper' },
+            { x: 5.65, to: 'door_i_vestibule', spawn: -8.5, material: 'iron', dock: 'lower' }
         ],
-        torches: [-5.1, 5.8],
-        lift: { x: 0, width: 5, drop: 7.3, to: 'door_i_vestibule', spawn: -8.5 }
+        torches: [-5.1],
+        lowerTorches: [5.5],
+        lift: { x: 0, width: 5, duration: 2.05 }
     },
     door_i_vestibule: {
         name: { es: 'Vestíbulo subterráneo', en: 'Underground vestibule' }, art: 'vestibule',
@@ -22,7 +27,7 @@ export const DOOR_I_INTERIORS = {
             terrace('vestibule-east', 3, 12, 4.2)
         ] },
         doors: [
-            { x: -9.6, to: 'door_i_shaft', spawn: -5.7, material: 'iron' },
+            { x: -9.6, to: 'door_i_shaft', spawn: 5.65, material: 'iron' },
             { x: 9.3, to: 'door_i_lab', spawn: -9, material: 'oak' }
         ],
         torches: [-6.1, 4.8, 8.3]
