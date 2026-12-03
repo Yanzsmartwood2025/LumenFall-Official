@@ -22,7 +22,7 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }
     const floor = groundAt(center) - FOOT_OFFSET;
 
     const wood = own(new THREE.MeshStandardMaterial({
-        color: 0x66513e, roughness: .92, emissive: 0x392b22, emissiveIntensity: .65
+        color: 0x4c3221, roughness: .92, emissive: 0x24160e, emissiveIntensity: .55
     }));
     wood.onBeforeCompile = shader => {
         shader.vertexShader = 'varying vec3 woodPoint;\n' + shader.vertexShader.replace(
@@ -31,9 +31,10 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }
         shader.fragmentShader = 'varying vec3 woodPoint;\n' + shader.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-             float grain = sin(woodPoint.x * 105.0 + sin(woodPoint.z * 8.0));
-             float gouges = sin(woodPoint.x * 37.0 + cos(woodPoint.z * 4.0) * 2.6);
-             diffuseColor.rgb *= .79 + .21 * grain + .15 * gouges;`
+             float drift = sin(woodPoint.z * 1.55) * .8 + cos(woodPoint.z * 3.19) * .25;
+             float rings = sin(woodPoint.x * 39.0 + drift);
+             float splits = smoothstep(.92, .99, sin(woodPoint.x * 23.0 + drift * .73));
+             diffuseColor.rgb *= .85 + rings * .075 - splits * .16;`
         );
     };
     const count = 22;
@@ -53,6 +54,11 @@ export function buildDoorIRavine(THREE, parent, own, { laneZ, forestMap, stone }
     bridge.add(boards);
     const beam = own(new THREE.BoxGeometry(bridgeEnd - bridgeStart + .4, .32, .29));
     for (const z of [laneZ - 2.6, laneZ + .23]) mesh(beam, wood, center, floor - .37, z, bridge);
+    const braces = own(new THREE.BoxGeometry(5.95, .29, .27));
+    for (const side of [-1, 1]) {
+        const brace = mesh(braces, wood, center + side * 3.08, floor - 1.64, laneZ + .27, bridge);
+        brace.rotation.z = side * .41;
+    }
     const post = own(new THREE.BoxGeometry(.22, 1.12, .25));
     for (const x of [bridgeStart + .3, center, bridgeEnd - .3]) mesh(post, wood, x, floor + .24, laneZ - 3.1, bridge);
     const rail = own(new THREE.CylinderGeometry(.045, .047, 1, 6));
