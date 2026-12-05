@@ -4743,26 +4743,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             // If room_1 to room_5 (Nightmare Mode)
             const isNightmareRoom = dungeonRoomIds.includes(levelId);
 
-            if (isNightmareRoom) {
-                // Penumbra
-                ambientLight.intensity = 0.3; // Darker
-
-                // Update UI with REAL USER DATA
-                if (window.currentUserData) {
-                     const profileImg = document.getElementById('player-profile-image');
-                     const nameLabel = document.querySelector('.stat-label');
-
-                     if (profileImg && window.currentUserData.photoURL) {
-                         profileImg.src = window.currentUserData.photoURL;
-                     }
-                     if (nameLabel && window.currentUserData.displayName && !window.currentUserData.guest) {
-                         nameLabel.textContent = window.currentUserData.displayName.toUpperCase();
-                     }
-                }
-
-            } else {
-                ambientLight.intensity = 0.8; // Normal
-            }
+            // Character branding belongs to the HUD; Firebase identity stays in the account UI.
+            ambientLight.intensity = isNightmareRoom ? 0.3 : 0.8;
             // --- NIGHTMARE LOGIC END ---
 
             loadLevel(levelData, liftDock);

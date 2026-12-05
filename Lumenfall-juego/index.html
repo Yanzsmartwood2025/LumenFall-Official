@@ -201,12 +201,12 @@
                             window.currentUserData = { guest: true, displayName: 'Invitado' };
                             return;
                         }
-                        // Security Breaker: Redirect if not logged in
+                        window.currentUserData = null;
+                        // Redirect to the central sign-in when local guest play is not allowed.
                         console.warn("⚠️ UNAUTHORIZED ACCESS DETECTED. REDIRECTING...");
                         window.LumenfallAuth.openCentralLogin();
                     } else {
-                        // User Authenticated - Store Data for Game Logic (Nightmare Mode)
-                        console.log("✅ Pilot Authenticated:", user.displayName || user.email);
+                        // Keep account identity separate from the Joziel character HUD.
                         window.currentUserData = user;
                     }
                 });
