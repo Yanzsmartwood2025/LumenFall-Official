@@ -1,3 +1,4 @@
+import { createDoorIBlueFire, surfaceOrigin, recoilTilt } from './door-i-bluefire.js';
 import { isLiveMode } from '../assets/js/auth-core.js';
 import { DOOR_I_FIXTURE_X } from './levels/door-i-passage.js';
 // --- src/game.js (Lógica Principal) ---
@@ -545,6 +546,28 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const allPuzzles = [];
         const allProjectiles = [];
         const allPowerUps = [];
+        let doorIBlueFire;
+        function currentDoorIBlueFire() {
+            if (!doorIAtmosphere && !doorIInterior) return null;
+            return doorIBlueFire ??= createDoorIBlueFire(THREE, scene, {
+                compact: matchMedia('(pointer: coarse)').matches || detectedCpuCores <= 4 || detectedDeviceMemory <= 4,
+                reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+            });
+        }
+        function showDoorIStrike(enemy, hit, x, y, wall = false) {
+            const fx = currentDoorIBlueFire();
+            if (!fx) return false;
+            const facing = Math.sign(x) || 1;
+            const actor = enemy?.mesh?.position;
+            const width = enemy?.mirror ? .68 : .81;
+            fx.impact(surfaceOrigin(hit, actor, facing, width, enemy?.mirror ? 2.4 : 3.4), Math.atan2(y, x), wall);
+            if (enemy && enemy.isAlive && !enemy.isDying) {
+                enemy.visualHitTime = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : .17;
+                enemy.visualHitSide = facing;
+            }
+            return true;
+        }
+
         let dustSystem;
 
         // Expose for debugging/verification
@@ -1916,6 +1939,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
+            doorIBlueFire?.update(deltaTime);
             updateDoorIView(deltaTime);
             renderer.render(scene, camera);
         }
@@ -3449,6 +3473,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (!enemy) return;
                 hitEnemies?.add(enemy);
                 enemy.takeHit(damage);
+                showDoorIStrike(enemy, {x:position.x, y:position.y + (height < 1 ? .55 : 1.9), z:position.z}, direction, 0);
                 playAudio('melee_impact', false, damage >= .6 ? .91 : 1.06, .66);
                 vibrateGamepad(55, .35, .35);
             }
@@ -3602,6 +3627,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 position.x += (release.x / 192 - .5) * CHARACTER_SPRITE_WIDTH * PLAYER_SCALE;
                 position.y += (1 - release.y / 192) * CHARACTER_SPRITE_HEIGHT * PLAYER_SCALE
                     - GAMEPLAY_LANE_FOOT_Y;
+                currentDoorIBlueFire()?.cast(position, Math.atan2(direction.y,direction.x));
                 allProjectiles.push(new Projectile(scene, position, direction));
                 this.pendingShot = null;
                 playAudio('fireball_cast', false, 0.9 + Math.random() * 0.2, 0.5, 0.4);
@@ -3827,6 +3853,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             const chargeTarget = this.currentState === 'charging' && this.chargingState !== 'end' ? .56 : 0;
             this.chargeAura += (chargeTarget - this.chargeAura) * (1 - Math.exp(-deltaTime * 9));
             this.auraMaterial.uniforms.uIntensity.value = this.chargeAura * (.94 + .06 * Math.sin(this.chargeTime * 8));
+            currentDoorIBlueFire()?.charge(this.mesh.position, Math.min(1, this.chargeAura * 1.75));
+            this.floorLight.intensity = 2 + (doorIAtmosphere || doorIInterior ? this.chargeAura * 1.25 : 0);
             if (this.chargeAura > .008) {
                 this.auraMesh.visible = true;
                 // Rotate aura mesh continuously on Y axis to simulate 3D rotation surrounding the player
@@ -4593,6 +4621,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function clearSceneForLevelLoad() {
+            doorIBlueFire?.reset();
             for (let i = scene.children.length - 1; i >= 0; i--) {
                 const obj = scene.children[i];
                 if (obj !== player.mesh && obj !== player.playerLight && !(obj instanceof THREE.Camera) && !(obj instanceof THREE.Light) && obj !== interactPromptMesh) {
@@ -5108,6 +5137,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // never make it read as a background character.
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
 
+                this.visualHitTime = Math.max(0,(this.visualHitTime || 0) - deltaTime);
+                this.mesh.rotation.z = recoilTilt(this.visualHitTime,this.visualHitSide || 1);
+
                 // Sleep Mode
                 if (Math.abs(this.mesh.position.x - camera.position.x) > 35) return;
 
@@ -5344,6 +5376,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             update(deltaTime) {
                 // Same physical lane as Joziel, including death/attack frames.
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
+
+                this.visualHitTime = Math.max(0,(this.visualHitTime || 0) - deltaTime);
+                this.mesh.rotation.z = this.isDying ? 0 : recoilTilt(this.visualHitTime,this.visualHitSide || 1);
 
                 // Optimization: Sleep if off-screen (and not already dead/static)
                 if (this.isAlive && Math.abs(this.mesh.position.x - camera.position.x) > 35) return;
@@ -6238,7 +6273,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
-            triggerImpact(hitType = 'enemy') {
+            triggerImpact(hitType = 'enemy', enemy = null) {
                 if (this.state === 'IMPACT') return;
 
                 this.state = 'IMPACT';
@@ -6248,10 +6283,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 this.velocity.set(0, 0, 0);
                 if (this.plasmaCore) this.plasmaCore.visible = false;
-                allFlames.push(new ImpactParticleSystem(this.scene, this.mesh.position));
-
-                this.createFlash();
-                this.createImpactBurst(hitType);
+                const layered = showDoorIStrike(enemy, this.mesh.position, Math.cos(this.angle), Math.sin(this.angle), hitType === 'wall');
+                if (layered) {
+                    // Let the narrow contact layers lead the shot’s dissolving sprite.
+                    this.mesh.material.opacity = hitType === 'wall' ? .78 : .48;
+                } else {
+                    allFlames.push(new ImpactParticleSystem(this.scene, this.mesh.position));
+                    this.createFlash();
+                    this.createImpactBurst(hitType);
+                }
 
                 playAudio('fireball_impact', false, 0.9 + Math.random() * 0.2);
             }
@@ -6359,7 +6399,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 start.y += dy * fraction;
                 if (contact !== null) {
                     hitEnemy?.takeHit();
-                    this.triggerImpact(hitEnemy ? 'enemy' : 'wall');
+                    this.triggerImpact(hitEnemy ? 'enemy' : 'wall',hitEnemy);
                 }
             }
 
