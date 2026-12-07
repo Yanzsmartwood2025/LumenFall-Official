@@ -4,6 +4,7 @@ export const ACTION_CLIPS = {
     crawl: { cols: 9 },
     'jump-keys': { cols: 2 },
     landing: { cols: 4 },
+    runstop: { cols: 4 },
     'double-jump': { cols: 8, fps: 16 },
     lever: { cols: 8, fps: 13 },
     'hurt-front': { cols: 9, fps: 11 },
@@ -12,6 +13,14 @@ export const ACTION_CLIPS = {
     crouch: { cols: 8 },
     'idle-gesture': { cols: 8 },
 };
+
+// The plant happens quickly; the last pose holds into the idle silhouette.
+export function runStopFrame(seconds) {
+    if (seconds >= .22) return null;
+    if (seconds < .04) return 0;
+    if (seconds < .09) return 1;
+    return seconds < .15 ? 2 : 3;
+}
 
 export const IDLE_REST_FRAME = 7;
 export const IDLE_GESTURES = [

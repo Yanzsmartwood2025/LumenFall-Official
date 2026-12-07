@@ -11,7 +11,7 @@ import { readDoorIBook, writeDoorIBook } from './levels/door-i-checkpoints.js';
 import { createDoorICipher } from './levels/door-i-cipher.js';
 import { createDoorIEncounters, createMirrorShadow } from './levels/door-i-encounters.js';
 import { terrainPreview } from './levels/door-i-preview.js';
-import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects, createCombatEffects, IDLE_REST_FRAME, IDLE_GESTURES, idleGestureFrame } from './joziel-actions.js?v=4';
+import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects, createCombatEffects, IDLE_REST_FRAME, IDLE_GESTURES, idleGestureFrame, runStopFrame } from './joziel-actions.js?v=5';
 
 let modularTerrain = null;
 let doorIAtmosphere = null;
@@ -3043,6 +3043,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.runningTexture.repeat.set(0.125, 0.5);
                 this.runningBackTexture.repeat.set(0.125, 0.5);
                 this.runDistance = 0;
+                this.runStopTime = null;
 
                 // 5. Jump (Right): 3x2 Grid (664x1014)
                 this.jumpTexture.repeat.set(1/3, 0.5);
@@ -3875,6 +3876,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     && !jumpHeld && !down && !controls.attackHeld && Math.abs(this.velocity.x) < .012
                     && this.crouchFrame === 0;
                 if (!idle) this.resetIdleAnimation();
+                const canSettle = !action && this.currentState === 'idle' && this.isGrounded
+                    && !isMoving && !jumpHeld && !down && !controls.attackHeld && this.crouchFrame === 0;
+                if (!canSettle) this.runStopTime = null;
+                else if (previousState === 'running') this.runStopTime = 0;
                 if (action) return;
                 if (this.currentState === 'charging') {
                     this.showActionFrame('charge', this.chargePose);
@@ -3915,6 +3920,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     this.crouchFrame = 0;
                 }
                 if (this.currentState === 'idle') {
+                    if (this.runStopTime !== null) {
+                        const frame = runStopFrame(this.runStopTime);
+                        const sheet = this.actionTextures.runstop[Number(this.isFacingLeft)];
+                        if (frame !== null && sheet.image) {
+                            this.runStopTime += deltaTime;
+                            this.showActionFrame('runstop',frame);
+                            this.lastFrameTime = 0;
+                            return;
+                        }
+                        this.runStopTime = null;
+                    }
                     if (idle) this.updateIdleAnimation(deltaTime);
                     else this.showActionFrame('idle-gesture', IDLE_REST_FRAME);
                     return;

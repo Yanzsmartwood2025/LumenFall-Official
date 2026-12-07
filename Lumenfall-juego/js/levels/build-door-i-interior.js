@@ -1,3 +1,4 @@
+import { buildDoorIMist } from './door-i-mist.js';
 import { buildDoorIForeground } from './door-i-foreground.js';
 import { DOOR_I_BOOKS } from './door-i-checkpoints.js';
 import { DOOR_I_CIPHER_FIXTURES } from './door-i-cipher.js';
@@ -54,14 +55,14 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     let haze;
     let foreground;
     if (sceneArt) {
-        // Behind every door, actor and collision surface: no transparency cross-talk with sprites.
-        haze = own(new THREE.ShaderMaterial({
-            transparent:true, depthWrite:false,
-            uniforms:{ phase:{ value:0 } },
-            vertexShader:'varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-            fragmentShader:'varying vec2 v; uniform float phase; void main(){float m=sin(v.x*18.+phase*.34)+sin(v.x*44.-phase*.22)*.35;float b=exp(-pow((v.y-.18-m*.055)*6.,2.));float e=smoothstep(0.,.12,v.x)*(1.-smoothstep(.88,1.,v.x));gl_FragColor=vec4(.30,.43,.61,b*e*.14);}'
-        }));
-        mesh(new THREE.PlaneGeometry(span + 36,10),haze,0,5.2,rear-.8);
+        const floor = floorY((layout.terrain.minX + rightWall) * .5);
+        haze = buildDoorIMist(THREE,root,own,[
+            {name:'hall-behind-columns',x:0,y:floor+2.05,z:rear-.8,width:span+14,height:4.5,strength:.40,speed:.26},
+            {name:'hall-floor',x:0,y:floor+.08,z:laneZ+.79,width:span+5,height:.82,strength:.22,speed:-.36,desktopOnly:true}
+        ], {
+            compact:globalThis.matchMedia?.('(pointer: coarse)').matches,
+            reduced:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        });
         foreground = buildDoorIForeground(THREE,root,own,{
             laneZ, rootsMap:texture(artRoot+'hanging-roots.webp'), chainMap:texture(artRoot+'chain.webp'),
             // Top band only: nearest prop cannot cover the standing/jumping actor.
@@ -334,7 +335,7 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
             time += dt;
             rats?.update(time,view);
             foreground?.update(time,view);
-            if (haze) { haze.uniforms.phase.value=time; distant.position.x = THREE.MathUtils.clamp(view.x*.17,-4,4); }
+            if (haze) { haze.update(time,view); distant.position.x = THREE.MathUtils.clamp(view.x*.17,-4,4); }
             let nearest = null;
             for (const flame of flames) {
                 const distance = Math.hypot(flame.position.x-view.x, (flame.position.y-view.y+3)*.75);
