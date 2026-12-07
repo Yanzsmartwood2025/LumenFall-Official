@@ -50,3 +50,11 @@ test('cloud book preserves other progress and restores only allowlisted room at 
  await writeDoorIBook(auth,'gallery',{}, {temporary:true});
  assert.equal((await writeDoorIBook({...auth,readProgress:async()=>null},'gallery',{})).success,false);
 });
+import {isGuestDoorIPreview} from '../Lumenfall-juego/js/levels/door-i-preview.js';
+test('guest module links never unlock production or production live mode',()=>{
+ const branch='lumen-fall-official-git-feat-pu-d65913-juan-s-projects-001ec0d9.vercel.app';
+ assert.equal(isGuestDoorIPreview(new URL('https://'+branch+'/?guest=1&module=20')),true);
+ assert.equal(isGuestDoorIPreview(new URL('https://'+branch+'/?guest=1&mode=live')),false);
+ assert.equal(isGuestDoorIPreview(new URL('https://lumen-fall-official.vercel.app/?guest=1&module=20')),false);
+ assert.equal(isGuestDoorIPreview(new URL('https://'+branch+'.example.com/?guest=1')),false);
+});
