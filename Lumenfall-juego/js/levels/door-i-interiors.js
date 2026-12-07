@@ -75,7 +75,7 @@ export const DOOR_I_INTERIORS = {
         torches: [-8, 8]
     },
     door_i_gallery: {
-        name: { es: 'Galería de estatuas', en: 'Statue gallery' }, art: 'vestibule',
+        name: { es: 'Galería de estatuas', en: 'Statue gallery' }, art: 'gallery',
         terrain: { minX: -15, maxX: 16, entryX: -11, upper: [], ground: [
             terrace('gallery-west', -15, -5, 2.4),
             stairs('gallery-stairs', -5, 3, 2.4, 4.4, 5),
@@ -88,7 +88,7 @@ export const DOOR_I_INTERIORS = {
         torches: [-9, 0, 9]
     },
     door_i_arena: {
-        name: { es: 'Arena de la gárgola', en: 'Gargoyle arena' }, art: 'vestibule',
+        name: { es: 'Cámara del reflejo', en: 'Reflection chamber' }, art: 'arena',
         terrain: { minX: -19, maxX: 19, entryX: -14.5, upper: [], ground: [
             terrace('arena-west', -19, -12, 4),
             stairs('arena-down', -12, -6, 4, 2.5, 4),

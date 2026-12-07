@@ -2,6 +2,8 @@ export const ACTION_CLIPS = {
     slide: { cols: 7, rows: 2, first: 3, fps: 14 },
     melee: { cols: 8, fps: 10 },
     crawl: { cols: 9 },
+    'jump-keys': { cols: 2 },
+    landing: { cols: 4 },
     'double-jump': { cols: 8, fps: 16 },
     lever: { cols: 8, fps: 13 },
     'hurt-front': { cols: 9, fps: 11 },
