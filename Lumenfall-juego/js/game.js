@@ -1,3 +1,4 @@
+import { createDoorIBlueFire, surfaceOrigin, recoilTilt } from './door-i-bluefire.js';
 import { isLiveMode } from '../assets/js/auth-core.js';
 import { DOOR_I_FIXTURE_X } from './levels/door-i-passage.js';
 // --- src/game.js (Lógica Principal) ---
@@ -7,14 +8,22 @@ import { createDoorIMap, DOOR_I_ROUTE, DOOR_I_MODULES, doorIModuleAt } from './l
 import { readGameSettings, saveGameSettings, connectedGamepad, hapticsAvailable, pulseHaptics, stopHaptics } from './game-settings.js';
 import { DOOR_I_INTERIORS } from './levels/door-i-interiors.js';
 import { buildDoorIInterior } from './levels/build-door-i-interior.js';
+import { readDoorIBook, writeDoorIBook } from './levels/door-i-checkpoints.js';
+import { createDoorICipher } from './levels/door-i-cipher.js';
+import { createDoorIEncounters, createMirrorShadow } from './levels/door-i-encounters.js';
 import { terrainPreview } from './levels/door-i-preview.js';
-import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects, createCombatEffects, IDLE_REST_FRAME, IDLE_GESTURES, idleGestureFrame } from './joziel-actions.js?v=4';
+import { ACTION_CLIPS, MELEE_STAGES, CHARGE_POSE, chargeFrame, loadActionTextures, actionTexture, createSlideEffects, createCombatEffects, IDLE_REST_FRAME, IDLE_GESTURES, idleGestureFrame, runStopFrame } from './joziel-actions.js?v=5';
 
 let modularTerrain = null;
 let doorIAtmosphere = null;
 let doorIInterior = null;
 const visitedDoorIModules = new Set();
 let doorIMoanTimer = 0;
+let savingDoorIBook=false;
+let currentDoorIBook=null;
+let doorIMapFound=false;
+const doorICipher = createDoorICipher();
+const doorIEncounters = createDoorIEncounters();
 const doorIFixtures = { lever: false, doorOpen: false, returnOpen: false };
 let doorIMoanIndex = 0;
 let roomEncounterCuePlayed = false;
@@ -537,6 +546,28 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const allPuzzles = [];
         const allProjectiles = [];
         const allPowerUps = [];
+        let doorIBlueFire;
+        function currentDoorIBlueFire() {
+            if (!doorIAtmosphere && !doorIInterior) return null;
+            return doorIBlueFire ??= createDoorIBlueFire(THREE, scene, {
+                compact: matchMedia('(pointer: coarse)').matches || detectedCpuCores <= 4 || detectedDeviceMemory <= 4,
+                reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+            });
+        }
+        function showDoorIStrike(enemy, hit, x, y, wall = false) {
+            const fx = currentDoorIBlueFire();
+            if (!fx) return false;
+            const facing = Math.sign(x) || 1;
+            const actor = enemy?.mesh?.position;
+            const width = enemy?.mirror ? .68 : .81;
+            fx.impact(surfaceOrigin(hit, actor, facing, width, enemy?.mirror ? 2.4 : 3.4), Math.atan2(y, x), wall);
+            if (enemy && enemy.isAlive && !enemy.isDying) {
+                enemy.visualHitTime = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : .17;
+                enemy.visualHitSide = facing;
+            }
+            return true;
+        }
+
         let dustSystem;
 
         // Expose for debugging/verification
@@ -583,6 +614,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (!modularTerrain) return;
             doorIView.x = camera.position.x;
             doorIView.y = camera.position.y;
+            doorIView.actor = player?.mesh.position;
             const terrainRange = doorIView.halfWidth(GAMEPLAY_LANE_Z - 4);
             modularTerrain.update(doorIView.x - terrainRange, doorIView.x + terrainRange);
             doorIAtmosphere?.update(dt, doorIView);
@@ -774,6 +806,20 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         const raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2();
 
+        async function saveAtDoorIBook(fixture){
+            if(savingDoorIBook)return;
+            savingDoorIBook=true;
+            const savedPoint={level:currentLevelId,x:fixture.x};
+            try {
+                const result=await writeDoorIBook(window.LumenfallAuth,fixture.id,{
+                    flags:{...doorIFixtures,firstFlame:firstFlameTriggered,roomCleared:completedRooms.room_1,oldMap:doorIMapFound},
+                    cipherSolved:doorICipher.solved,defeated:doorIEncounters.snapshot()
+                },{temporary:terrainPreview||isLiveMode});
+                if(result.success) { currentDoorIBook=savedPoint;showDialogue('bookSaved',2500); }
+                else showDialogue(result.reason==='temporary'?'bookPreview':result.reason==='login'?'bookSignIn':'bookFailed',2500);
+            } finally { savingDoorIBook=false; }
+        }
+
         function attemptInteraction() {
             if (!isNearInteractable || !interactableObject || isTransitioning || doorIInterior?.riding) return;
 
@@ -794,7 +840,20 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         clearHeldControls();
                         playAudio('door_i_lift_chain', false, 1, .72);
                     }
+                } else if (fixture.type === 'save-book') {
+                    void saveAtDoorIBook(fixture);
+                } else if (fixture.type === 'cipher') {
+                    const key=doorICipher.use(fixture.id);
+                    if(key)showDialogue(key,2600);
                 } else {
+                    if (doorICipher.locked(currentLevelId,fixture.to,terrainPreview || isLiveMode)) {
+                        showDialogue('cipherLocked',2600);
+                        return;
+                    }
+                    if (doorIEncounters.returnLocked(currentLevelId,fixture.to,terrainPreview || isLiveMode)) {
+                        showDialogue('shadowLocked',2300);
+                        return;
+                    }
                     if (fixture.unlockReturn) doorIFixtures.returnOpen = true;
                     playAudio('puerta');
                     triggerTransition(fixture.to, fixture.spawn);
@@ -1760,7 +1819,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 });
 
                 allEnemiesX1.forEach(enemy => {
-                    if (enemy.isAlive && !enemy.isDying && !player.isInvincible && fullBodyContact(player, enemy)) {
+                    if (!enemy.mirror && enemy.isAlive && !enemy.isDying && !player.isInvincible && fullBodyContact(player, enemy)) {
                         player.takeDamage(player.maxHealth * 0.10, enemy);
                     }
 
@@ -1831,12 +1890,13 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
                 if (moduleDoor) {
                     const lift = moduleDoor.type === 'lift';
+                    const locked = !lift && (doorIEncounters.returnLocked(currentLevelId,moduleDoor.to,terrainPreview || isLiveMode) || doorICipher.locked(currentLevelId,moduleDoor.to,terrainPreview || isLiveMode));
                     const label = lift
-                        ? (moduleDoor.direction === 'up' ? 'ascendAction' : 'descendAction') : 'crossAction';
+                        ? (moduleDoor.direction === 'up' ? 'ascendAction' : 'descendAction') : moduleDoor.type === 'save-book' ? 'bookAction' : locked || moduleDoor.type === 'cipher' ? 'inspectAction' : 'crossAction';
                     promptAnchor.set(moduleDoor.x+(lift ? 1.43 : 0),moduleDoor.y+(lift ? 1.1 : 2.66),GAMEPLAY_LANE_Z+.07);
                     isNearInteractable = true;
                     interactableObject = { type: 'door-i-module', fixture: moduleDoor };
-                    localPrompt = { label };
+                    localPrompt = { label, locked };
                 }
                 updateInteractionFlame(deltaTime, localPrompt);
                 if (isNearInteractable && interactPressed) attemptInteraction();
@@ -1879,6 +1939,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
+            doorIBlueFire?.update(deltaTime);
             updateDoorIView(deltaTime);
             renderer.render(scene, camera);
         }
@@ -1957,6 +2018,18 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 mute: "Silenciar", unmute: "Activar sonido",
                 descendAction: "Bajar en ascensor", ascendAction: "Subir en ascensor", shaftAction: "Entrar al pozo", crossAction: "Cruzar puerta",
                 leverAction: "Bajar palanca", doorAction: "Abrir puerta", inspectAction: "Examinar puerta",
+                bookAction: "Guardar en el libro",
+                bookSaved: "El libro recuerda dónde estás. Partida guardada.",
+                bookPreview: "Libro de prueba. Aquí no se guarda la partida.",
+                bookSignIn: "Inicia sesión desde AJNLIQ128 para guardar.",
+                bookFailed: "No se guardó la partida. Vuelve a intentar cuando haya conexión.",
+                cipherClue: "La inscripción del laboratorio dice: primero habló el agua. Solo entonces respondió la piedra.",
+                cipherLocked: "Hay dos marcas en la puerta. Busca una pista en el laboratorio.",
+                cipherWater: "El agua responde. En la otra orilla algo espera.",
+                cipherReset: "La piedra cae sin eco. El mecanismo vuelve al principio.",
+                cipherOpen: "Se oye un pestillo en el pasaje bajo.",
+                shadowLocked: "La sombra se mueve antes que tú. La salida sigue cerrada.",
+                shadowDefeated: "Por un segundo, tus dedos se cierran bajo una manta. Luego vuelve el frío.",
                 leverUsed: "El pestillo de madera queda libre.",
                 woodLocked: "Un pestillo bloquea la puerta. Busca la palanca.",
                 metalLocked: "Necesitas el impulso aéreo para abrir esta reja.",
@@ -1990,6 +2063,18 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 mute: "Mute", unmute: "Unmute",
                 descendAction: "Lower lift", ascendAction: "Raise lift", shaftAction: "Enter shaft", crossAction: "Go through door",
                 leverAction: "Pull lever", doorAction: "Open door", inspectAction: "Inspect door",
+                bookAction: "Save in the book",
+                bookSaved: "The book remembers where you are. Game saved.",
+                bookPreview: "Preview book. This run is not saved.",
+                bookSignIn: "Sign in from AJNLIQ128 to save.",
+                bookFailed: "Game not saved. Try again when connected.",
+                cipherClue: "The lab inscription reads: water spoke first. Only then did stone answer.",
+                cipherLocked: "Two marks are cut into the door. Look for a clue in the laboratory.",
+                cipherWater: "The water answers. Something waits on the opposite bank.",
+                cipherReset: "The stone falls silent. The mechanism resets.",
+                cipherOpen: "A latch clicks in the crawl passage.",
+                shadowLocked: "The shadow moves before you do. The exit stays closed.",
+                shadowDefeated: "For a moment, your fingers curl under a blanket. Then the cold returns.",
                 leverUsed: "The wooden door is unlatched.",
                 woodLocked: "The door is latched. Look for the lever.",
                 metalLocked: "You need the air dash to open this gate.",
@@ -2042,7 +2127,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         function showDialogue(dialogueKey, duration) {
             if (dialogueBox.classList.contains('visible')) return;
             const message = translations[currentLanguage][dialogueKey] || translations[currentLanguage].mysteryDoor;
-            dialogueBox.classList.toggle('door-i-note', ['woodLocked','metalLocked','leverUsed'].includes(dialogueKey));
+            dialogueBox.classList.toggle('door-i-note', ['woodLocked','metalLocked','leverUsed','shadowLocked','shadowDefeated'].includes(dialogueKey) || dialogueKey.startsWith('cipher') || dialogueKey.startsWith('book'));
             dialogueBox.textContent = message;
             dialogueBox.classList.add('visible');
             setTimeout(() => {
@@ -2236,6 +2321,18 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                         completedRooms.room_1 = true;
                         window.firstKillHappened = true;
                         doorIMap.acquire({ announce: false });
+                    } else {
+                        const saved=readDoorIBook(window.LumenfallAuth?.userData?.progress);
+                        if(saved){
+                            currentDoorIBook=saved.spawn;
+                            previewEntry=saved.spawn;
+                            Object.assign(doorIFixtures,{lever:saved.flags.lever,doorOpen:saved.flags.doorOpen,returnOpen:saved.flags.returnOpen});
+                            firstFlameTriggered=saved.flags.firstFlame;
+                            completedRooms.room_1=saved.flags.roomCleared;
+                            doorICipher.restore(saved.cipherSolved);
+                            doorIEncounters.restore(saved.defeated);
+                            if(saved.flags.oldMap){doorIMapFound=true;doorIMap.acquire({announce:false});}
+                        }
                     }
                     loadLevelById(previewEntry?.level ?? currentLevelId, previewEntry?.x);
                     animate();
@@ -2791,7 +2888,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             if (audioContext.state === 'suspended') audioContext.resume();
             playAudio('ambiente', true);
             updateAudioSettings();
-            loadLevelById(currentLevelId);
+            loadLevelById(currentDoorIBook?.level ?? currentLevelId,currentDoorIBook?.x ?? null);
             animate();
         }
 
@@ -2970,6 +3067,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.runningTexture.repeat.set(0.125, 0.5);
                 this.runningBackTexture.repeat.set(0.125, 0.5);
                 this.runDistance = 0;
+                this.runStopTime = null;
 
                 // 5. Jump (Right): 3x2 Grid (664x1014)
                 this.jumpTexture.repeat.set(1/3, 0.5);
@@ -3375,6 +3473,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (!enemy) return;
                 hitEnemies?.add(enemy);
                 enemy.takeHit(damage);
+                showDoorIStrike(enemy, {x:position.x, y:position.y + (height < 1 ? .55 : 1.9), z:position.z}, direction, 0);
                 playAudio('melee_impact', false, damage >= .6 ? .91 : 1.06, .66);
                 vibrateGamepad(55, .35, .35);
             }
@@ -3528,6 +3627,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 position.x += (release.x / 192 - .5) * CHARACTER_SPRITE_WIDTH * PLAYER_SCALE;
                 position.y += (1 - release.y / 192) * CHARACTER_SPRITE_HEIGHT * PLAYER_SCALE
                     - GAMEPLAY_LANE_FOOT_Y;
+                currentDoorIBlueFire()?.cast(position, Math.atan2(direction.y,direction.x));
                 allProjectiles.push(new Projectile(scene, position, direction));
                 this.pendingShot = null;
                 playAudio('fireball_cast', false, 0.9 + Math.random() * 0.2, 0.5, 0.4);
@@ -3753,6 +3853,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             const chargeTarget = this.currentState === 'charging' && this.chargingState !== 'end' ? .56 : 0;
             this.chargeAura += (chargeTarget - this.chargeAura) * (1 - Math.exp(-deltaTime * 9));
             this.auraMaterial.uniforms.uIntensity.value = this.chargeAura * (.94 + .06 * Math.sin(this.chargeTime * 8));
+            currentDoorIBlueFire()?.charge(this.mesh.position, Math.min(1, this.chargeAura * 1.75));
+            this.floorLight.intensity = 2 + (doorIAtmosphere || doorIInterior ? this.chargeAura * 1.25 : 0);
             if (this.chargeAura > .008) {
                 this.auraMesh.visible = true;
                 // Rotate aura mesh continuously on Y axis to simulate 3D rotation surrounding the player
@@ -3802,6 +3904,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     && !jumpHeld && !down && !controls.attackHeld && Math.abs(this.velocity.x) < .012
                     && this.crouchFrame === 0;
                 if (!idle) this.resetIdleAnimation();
+                const canSettle = !action && this.currentState === 'idle' && this.isGrounded
+                    && !isMoving && !jumpHeld && !down && !controls.attackHeld && this.crouchFrame === 0;
+                if (!canSettle) this.runStopTime = null;
+                else if (previousState === 'running') this.runStopTime = 0;
                 if (action) return;
                 if (this.currentState === 'charging') {
                     this.showActionFrame('charge', this.chargePose);
@@ -3842,6 +3948,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                     this.crouchFrame = 0;
                 }
                 if (this.currentState === 'idle') {
+                    if (this.runStopTime !== null) {
+                        const frame = runStopFrame(this.runStopTime);
+                        const sheet = this.actionTextures.runstop[Number(this.isFacingLeft)];
+                        if (frame !== null && sheet.image) {
+                            this.runStopTime += deltaTime;
+                            this.showActionFrame('runstop',frame);
+                            this.lastFrameTime = 0;
+                            return;
+                        }
+                        this.runStopTime = null;
+                    }
                     if (idle) this.updateIdleAnimation(deltaTime);
                     else this.showActionFrame('idle-gesture', IDLE_REST_FRAME);
                     return;
@@ -3885,20 +4002,17 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 switch (this.currentState) {
                     case 'jumping':
                     case 'landing': {
-                        texture = left ? this.jumpBackTexture : this.jumpTexture;
-                        cols = left ? 8 : 3;
-                        rows = left ? 1 : 2;
-                        if (this.currentState === 'jumping') {
-                            const rising = this.velocity.y > 0;
-                            const takeoff = this.currentFrame < 0 && rising;
-                            this.currentFrame = left
-                                ? (takeoff ? 6 : rising ? 3 : 5)
-                                : (takeoff ? 0 : rising ? 2 : 1);
+                        const landing = this.currentState === 'landing';
+                        const clip = landing ? 'landing' : 'jump-keys';
+                        if (landing) {
+                            this.currentFrame = Math.min(3,this.currentFrame + 1);
+                            finished=this.currentFrame===3;
                         } else {
-                            const frames = left ? [1, 0, 5] : [4, 3, 5];
-                            this.currentFrame = frames[frames.indexOf(this.currentFrame) + 1];
-                            finished = this.currentFrame === frames[frames.length - 1];
+                            // Tunkay's key poses; Lumenfall still decides velocity and contact.
+                            this.currentFrame = this.velocity.y > .11 ? 0 : 1;
                         }
+                        texture = actionTexture(this.actionTextures,clip,left,this.currentFrame);
+                        cols = ACTION_CLIPS[clip].cols;
                         break;
                     }
                     case 'shooting':
@@ -4498,7 +4612,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 enemy.texture,
                 enemy.runTexture,
                 enemy.attackTexture,
-                enemy.deathTexture
+                enemy.deathTexture,
+                ...(enemy.mirrorSheets || [])
             ]);
             textures.forEach(texture => {
                 if (texture?.dispose) texture.dispose();
@@ -4506,6 +4621,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         function clearSceneForLevelLoad() {
+            doorIBlueFire?.reset();
             for (let i = scene.children.length - 1; i >= 0; i--) {
                 const obj = scene.children[i];
                 if (obj !== player.mesh && obj !== player.playerLight && !(obj instanceof THREE.Camera) && !(obj instanceof THREE.Light) && obj !== interactPromptMesh) {
@@ -4787,6 +4903,12 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
+            for (const encounter of doorIEncounters.spawns(levelId)) {
+                const enemy = new EnemyX1(scene,encounter.x,encounter);
+                enemy.mesh.position.y=groundAt(encounter.x,modularLayout(levelId));
+                allEnemiesX1.push(enemy);
+            }
+
             // --- SPAWN LOGIC: escalating enemy waves for the endless-room prototype ---
             if (dungeonRoomIds.includes(levelId) && !completedRooms[levelId]) {
                 const enemyCount = levelId === 'room_1' ? 1 : (roomEnemyCounts[levelId] || 3);
@@ -5015,6 +5137,9 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // never make it read as a background character.
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
 
+                this.visualHitTime = Math.max(0,(this.visualHitTime || 0) - deltaTime);
+                this.mesh.rotation.z = recoilTilt(this.visualHitTime,this.visualHitSide || 1);
+
                 // Sleep Mode
                 if (Math.abs(this.mesh.position.x - camera.position.x) > 35) return;
 
@@ -5085,7 +5210,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
         }
 
         class EnemyX1 {
-            constructor(scene, initialX) {
+            constructor(scene, initialX, encounter = null) {
                 this.scene = scene;
                 // Textures with NearestFilter
                 this.runTexture = getCachedTexture('assets/sprites/aligned/enemy-run.webp', (texture) => {
@@ -5164,6 +5289,19 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 this.growlGain = null;
                 this.growlPanner = null;
                 this.isSleeping = false;
+                if (encounter) {
+                    this.encounter = encounter;
+                    this.health = this.maxHealth = encounter.hp;
+                    this.detectionRange = encounter.range;
+                    this.patrolRange = { min:encounter.min,max:encounter.max };
+                    if (encounter.boss) {
+                        this.mirror = createMirrorShadow(encounter.hp);
+                        this.mirrorSheets = ['right','left'].map(dir => getCachedTexture('assets/sprites/aligned/joziel-run-'+dir+'.webp',tex=>{
+                            tex.repeat.set(1/8,.5); tex.magFilter=tex.minFilter=THREE.NearestFilter;
+                        }));
+                        this.fadeTime=0;
+                    }
+                }
             }
 
             startGrowl() {
@@ -5239,12 +5377,42 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Same physical lane as Joziel, including death/attack frames.
                 this.mesh.position.z = GAMEPLAY_LANE_Z;
 
+                this.visualHitTime = Math.max(0,(this.visualHitTime || 0) - deltaTime);
+                this.mesh.rotation.z = this.isDying ? 0 : recoilTilt(this.visualHitTime,this.visualHitSide || 1);
+
                 // Optimization: Sleep if off-screen (and not already dead/static)
                 if (this.isAlive && Math.abs(this.mesh.position.x - camera.position.x) > 35) return;
 
                 if (!this.isAlive && !this.isDying) return;
 
                 if (!player) return;
+
+                if (this.mirror) {
+                    const material=this.mesh.material;
+                    if (this.isDying) {
+                        this.fadeTime+=deltaTime;
+                        material.opacity=Math.max(0,1-this.fadeTime/.42);
+                        if(this.fadeTime>=.42) this.finalizeDeath();
+                        return;
+                    }
+                    const pos=this.mesh.position, target=player.mesh.position;
+                    const act=this.mirror(deltaTime,target.x-pos.x,target.y-pos.y,this.health);
+                    const board=modularLayout();
+                    if (act.move) {
+                        const x=THREE.MathUtils.clamp(pos.x+act.move*Math.min(deltaTime,.08),this.patrolRange.min,this.patrolRange.max);
+                        const next=resolveFeet({oldX:pos.x,oldY:pos.y,x,y:pos.y,grounded:true,velocityY:0,radius:1.1},board);
+                        const floor=groundAt(next.x,board);
+                        if(Number.isFinite(floor)){pos.x=next.x;pos.y=floor;}
+                    }
+                    this.mesh.rotation.y=0;
+                    const sheet=this.mirrorSheets[Number(act.direction<0)];
+                    const frame=act.move ? Math.floor(performance.now()/92)%8 : 1;
+                    sheet.offset.set(frame/8,.5);
+                    material.map=sheet;
+                    material.color.setHex(act.state==='windup' ? (act.urgent?0x8196ff:0x779ed0) : act.state==='recover'?0x263650:0x354865);
+                    if(act.strike&&!player.isInvincible) player.takeDamage(player.maxHealth*(act.urgent?.16:.11),this);
+                    return;
+                }
 
                 // --- ANIMATION LOGIC (8 Columns) ---
                 const updateAnimation = (totalFrames, texture, isDeath = false) => {
@@ -5285,7 +5453,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 // Si está muerto (ya finalizado), no hacemos nada
                 if (!this.isAlive) return;
 
-                const distanceToPlayer = currentLevelId==='room_1' ? Math.hypot(this.mesh.position.x-player.mesh.position.x,this.mesh.position.y-player.mesh.position.y) : Math.abs(this.mesh.position.x - player.mesh.position.x);
+                const distanceToPlayer = modularLayout() ? Math.hypot(this.mesh.position.x-player.mesh.position.x,this.mesh.position.y-player.mesh.position.y) : Math.abs(this.mesh.position.x - player.mesh.position.x);
 
                 // Continuous growls are handled globally: only the two nearest
                 // visible enemies are allowed to own loop voices.
@@ -5338,11 +5506,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 const previousEnemyX=this.mesh.position.x;
                 this.mesh.position.x += currentSpeed * this.direction * Math.min(deltaTime, 0.10);
-                if(currentLevelId==='room_1') {
-                    const targetX=Math.max(DOOR_I.minX,Math.min(DOOR_I.maxX,this.mesh.position.x));
-                    const result=resolveFeet({oldX:previousEnemyX,oldY:this.mesh.position.y,x:targetX,y:this.mesh.position.y,grounded:true,velocityY:0,radius:1.1});
-                    this.mesh.position.x=result.x;
-                    this.mesh.position.y=groundAt(result.x);
+                const board=modularLayout();
+                if(board) {
+                    const min=this.encounter ? this.patrolRange.min : board.minX;
+                    const max=this.encounter ? this.patrolRange.max : board.maxX;
+                    const targetX=THREE.MathUtils.clamp(this.mesh.position.x,min,max);
+                    const result=resolveFeet({oldX:previousEnemyX,oldY:this.mesh.position.y,x:targetX,y:this.mesh.position.y,grounded:true,velocityY:0,radius:1.1},board);
+                    const floor=groundAt(result.x,board);
+                    this.mesh.position.x=Number.isFinite(floor)?result.x:previousEnemyX;
+                    if(Number.isFinite(floor))this.mesh.position.y=floor;
                     if(result.blocked && this.state==='PATROL')this.direction*=-1;
                 }
                 const isMovingLeft = this.direction < 0;
@@ -5378,6 +5550,10 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
             finalizeDeath() {
                 this.isDying = false;
+                if (this.encounter) {
+                    doorIEncounters.defeated(this.encounter.id);
+                    if(this.mirror)showDialogue('shadowDefeated',4300);
+                }
                 this.stopAudio(0);
 
                 // Remove finished death sprites and their GPU resources.
@@ -5398,7 +5574,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (index > -1) {
                     allEnemiesX1.splice(index, 1);
                 }
-                if (currentLevelId === 'room_1') doorIMap.acquire();
+                if (currentLevelId === 'room_1') {doorIMapFound=true;doorIMap.acquire();}
             }
         }
 
@@ -6097,7 +6273,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 }
             }
 
-            triggerImpact(hitType = 'enemy') {
+            triggerImpact(hitType = 'enemy', enemy = null) {
                 if (this.state === 'IMPACT') return;
 
                 this.state = 'IMPACT';
@@ -6107,10 +6283,15 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
 
                 this.velocity.set(0, 0, 0);
                 if (this.plasmaCore) this.plasmaCore.visible = false;
-                allFlames.push(new ImpactParticleSystem(this.scene, this.mesh.position));
-
-                this.createFlash();
-                this.createImpactBurst(hitType);
+                const layered = showDoorIStrike(enemy, this.mesh.position, Math.cos(this.angle), Math.sin(this.angle), hitType === 'wall');
+                if (layered) {
+                    // Let the narrow contact layers lead the shot’s dissolving sprite.
+                    this.mesh.material.opacity = hitType === 'wall' ? .78 : .48;
+                } else {
+                    allFlames.push(new ImpactParticleSystem(this.scene, this.mesh.position));
+                    this.createFlash();
+                    this.createImpactBurst(hitType);
+                }
 
                 playAudio('fireball_impact', false, 0.9 + Math.random() * 0.2);
             }
@@ -6218,7 +6399,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 start.y += dy * fraction;
                 if (contact !== null) {
                     hitEnemy?.takeHit();
-                    this.triggerImpact(hitEnemy ? 'enemy' : 'wall');
+                    this.triggerImpact(hitEnemy ? 'enemy' : 'wall',hitEnemy);
                 }
             }
 

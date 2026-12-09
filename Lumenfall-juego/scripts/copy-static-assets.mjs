@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distRoot = resolve(projectRoot, 'dist');
 const staticFolders = ['assets', 'css', 'js'];
-const staticFiles = ['manifest.json'];
+const staticFiles = ['manifest.json','modules.html'];
 
 await mkdir(distRoot, { recursive: true });
 

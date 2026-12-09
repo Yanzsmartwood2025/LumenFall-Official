@@ -1,0 +1,22 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Lumenfall · Los 20 módulos de Puerta I</title>
+<style>
+:root{color-scheme:dark;--ink:#f1f3fa;--mute:#b7bfd2;--cold:#a9d4ff;--line:#303d55}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 68% 1%,#23344b,#111723 46%,#0c1019 85%);color:var(--ink);font:16px/1.55 system-ui,sans-serif;min-height:100vh}main{width:min(100% - 2rem,1080px);margin:auto;padding:3.5rem 0}h1{font:clamp(2.6rem,6vw,5rem)/1 Georgia,serif;letter-spacing:-.045em;margin:.25rem 0 .8rem}p{max-width:61ch;color:var(--mute)}.eyebrow{color:var(--cold);letter-spacing:.23em;font-size:.73rem;font-weight:700}ol{list-style:none;margin:2rem 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(214px,1fr));gap:.85rem}a{display:block;height:100%;padding:.85rem 1rem;border:1px solid var(--line);border-radius:.65rem;background:#141d2a;color:var(--ink);text-decoration:none;min-height:80px}a:hover,a:focus-visible{background:#1c2a40;border-color:var(--cold);outline:2px solid var(--cold);outline-offset:2px}.number{display:block;color:var(--cold);font:600 .72rem/1.4 system-ui;letter-spacing:.12em}.name{display:block;margin-top:.25rem;font-weight:600}.disabled{border:1px solid var(--line);border-radius:.65rem;padding:.75rem}
+</style>
+<main><p class="eyebrow">LUMENFALL / VISTA DE INMERSIÓN</p><h1>Puerta I</h1><p id="notice">Ve directo al módulo que quieras. Esta sesión de revisión no lee ni escribe tu partida. Cada número es un enlace independiente; usa el navegador para volver al índice.</p><ol id="rooms" aria-label="Módulos de Puerta I"></ol><noscript>Habilita JavaScript para abrir el índice de prueba.</noscript></main>
+<script type="module">
+import { DOOR_I_MODULES } from './js/levels/door-i-map.js';
+import { isHostedDoorIPreview,isLocalDoorIPreview } from './js/levels/door-i-preview.js';
+if(isHostedDoorIPreview(location.hostname)||isLocalDoorIPreview(location.hostname)){
+ const list=document.querySelector('#rooms');
+ DOOR_I_MODULES.forEach(({es},i)=>{
+  const number=String(i+1).padStart(2,'0'),li=document.createElement('li'),a=document.createElement('a');
+  a.href='./?guest=1&module='+number;
+  const n=document.createElement('span'),name=document.createElement('span');
+  n.className='number';n.textContent='MÓDULO '+number;
+  name.className='name';name.textContent=es;a.append(n,name);li.append(a);list.append(li);
+ });
+}else{
+ const el=document.querySelector('#notice');el.className='disabled';
+ el.textContent='Los enlaces de revisión solo están disponibles en el alojamiento de prueba. La partida normal no cambia.';
+}
+</script></html>

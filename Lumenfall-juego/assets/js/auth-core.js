@@ -2,11 +2,13 @@
 // Identity is owned by AJNLIQ128 Firebase; profile/progress lives in AJN Supabase.
 // Existing UI/game code keeps using window.LumenfallAuth for compatibility.
 
+import { isHostedDoorIPreview, isGuestDoorIPreview } from '../../js/levels/door-i-preview.js';
+
 const AJN_ORIGIN = 'https://ajnliq128.vercel.app';
 export const isLiveMode = new URLSearchParams(window.location.search).get('mode') === 'live';
 const SESSION_KEY = isLiveMode ? 'ajn_lumenfall_live_id_token' : 'ajn_lumenfall_id_token';
 const SESSION_URL = `${AJN_ORIGIN}/api/lumenfall/session${isLiveMode ? '?mode=live' : ''}`;
-const IS_DOOR_I_PREVIEW = /^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(window.location.hostname);
+const IS_DOOR_I_PREVIEW = isHostedDoorIPreview(window.location.hostname) || isGuestDoorIPreview(window.location);
 const TOKEN_REQUEST = 'AJN_LUMENFALL_TOKEN_REQUEST';
 const TOKEN_RESPONSE = 'AJN_LUMENFALL_TOKEN_RESPONSE';
 const LOGOUT_REQUEST = 'AJN_LUMENFALL_LOGOUT_REQUEST';
@@ -263,6 +265,13 @@ window.LumenfallAuth = {
         return currentToken;
     },
 
+    readProgress: async () => {
+        if (isLiveMode || IS_DOOR_I_PREVIEW) return null;
+        const token=await window.LumenfallAuth.getIdToken(false);
+        const session=await fetchCentralSession(token);
+        return session?.profile?.progress ?? null;
+    },
+
     saveProgress: async ({ progress, settings } = {}) => {
         if (isLiveMode) return { success: false, error: 'En vivo: progreso personal no guardado' };
         if (IS_DOOR_I_PREVIEW) return { success: false, error: 'Preview: progreso no guardado' };
@@ -285,10 +294,11 @@ window.LumenfallAuth = {
     },
 };
 
-const initialToken = isLiveMode ? null : cleanHashAndReadToken();
+const initialToken = isLiveMode || IS_DOOR_I_PREVIEW ? null : cleanHashAndReadToken();
 // Prefer the live central identity over a cached token when embedded.
 // Fragment tokens remain supported for the existing production launcher.
 (async () => {
+    if (IS_DOOR_I_PREVIEW) { await establishSession(null); return; }
     const parentToken = await requestParentToken(false);
     await establishSession(parentToken || initialToken);
 })().catch(() => establishSession(null));

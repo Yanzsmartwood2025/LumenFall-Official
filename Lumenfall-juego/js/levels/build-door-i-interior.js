@@ -1,3 +1,7 @@
+import { buildDoorIMist } from './door-i-mist.js';
+import { buildDoorIForeground } from './door-i-foreground.js';
+import { DOOR_I_BOOKS } from './door-i-checkpoints.js';
+import { DOOR_I_CIPHER_FIXTURES } from './door-i-cipher.js';
 import { buildWalkingRats } from './door-i-rats.js';
 import { buildDoorMasonry } from './door-i-doorframe.js';
 import { createDoorIWaterMaterial } from './door-i-water.js';
@@ -45,7 +49,30 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     };
     const rightWall = layout.lowerTerrain?.maxX ?? layout.terrain.maxX;
     const span = rightWall - layout.terrain.minX;
-    mesh(new THREE.PlaneGeometry(span + 33, layout.lift ? 33 : 25),backdrop,0,layout.lift ? 10 : 6.7,rear - 1.9);
+    const sceneArt = layout.art === 'gallery' || layout.art === 'arena';
+    const distant = mesh(new THREE.PlaneGeometry(span + (sceneArt ? 44 : 33), layout.lift ? 33 : 25),
+        backdrop,0,layout.lift ? 10 : 6.7,rear - 1.9);
+    let haze;
+    let foreground;
+    if (sceneArt) {
+        const floor = floorY((layout.terrain.minX + rightWall) * .5);
+        haze = buildDoorIMist(THREE,root,own,[
+            {name:'hall-behind-columns',x:0,y:floor+2.05,z:rear-.8,width:span+14,height:4.5,strength:.40,speed:.26},
+            {name:'hall-floor',x:0,y:floor+.08,z:laneZ+.79,width:span+5,height:.82,strength:.22,speed:-.36,desktopOnly:true}
+        ], {
+            compact:globalThis.matchMedia?.('(pointer: coarse)').matches,
+            reduced:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        });
+        foreground = buildDoorIForeground(THREE,root,own,{
+            laneZ, rootsMap:texture(artRoot+'hanging-roots.webp'), chainMap:texture(artRoot+'chain.webp'),
+            // Top band only: nearest prop cannot cover the standing/jumping actor.
+            pieces:[
+                {type:'roots',x:layout.terrain.minX+2,top:15.7,width:8.8,height:4.8,depth:2.4},
+                {type:'chain',x:-2.3,top:16.6,width:1.12,height:6.15,depth:2.1},
+                {type:'roots',x:layout.terrain.maxX-2,top:17,width:8.5,height:6.2,depth:2.2,face:-1}
+            ]
+        });
+    }
     for (const x of [layout.terrain.minX, rightWall]) {
         const side = Math.sign(x);
         box(x + side*.45,6,rear + 2.9,.85,20,6.2,stone);
@@ -103,6 +130,41 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     });
     const torch = new THREE.PointLight(0x568dff,0,9,2);
     root.add(torch);
+
+    const glyphMaterial = DOOR_I_CIPHER_FIXTURES[id] ? own(new THREE.MeshBasicMaterial({color:0x86badb})) : null;
+    for (const item of DOOR_I_CIPHER_FIXTURES[id] || []) {
+        const y=floorY(item.x);
+        const z=laneZ-1.17;
+        box(item.x,y+.58,z,.56,1.16,.52,stone);
+        box(item.x,y+1.27,z,.64,.24,.48,iron);
+        if (item.id==='stone' || item.id==='clue') {
+            const square = mesh(new THREE.PlaneGeometry(.23,.23),glyphMaterial,item.x+(item.id==='clue'?.14:0),y+1.29,z+.247);
+            square.rotation.z = Math.PI*.25;
+        }
+        if (item.id==='water' || item.id==='clue') {
+            const gx=item.x-(item.id==='clue'?.14:0);
+            for(let row=0;row<2;row++) {
+                mesh(new THREE.PlaneGeometry(.19,.035),glyphMaterial,gx,y+1.25+row*.105,z+.25);
+            }
+        }
+        fixtures.push({ type:'cipher', id:item.id, x:item.x, y:y+FOOT_OFFSET });
+    }
+
+    const book=Object.values(DOOR_I_BOOKS).find(point=>point.level===id);
+    if(book) {
+        const y=floorY(book.x),z=laneZ-1.1;
+        const paper=own(new THREE.MeshStandardMaterial({color:0xd1bba1,roughness:.82,emissive:0x64432a,emissiveIntensity:.27}));
+        const spine=own(new THREE.MeshStandardMaterial({color:0x644437,roughness:.92}));
+        box(book.x,y+.47,z,.68,.94,.67,stone);
+        box(book.x,y+.98,z,.94,.16,.84,wood);
+        for(const side of [-1,1]){
+            const cover=box(book.x+side*.22,y+1.1,z,.48,.08,.64,spine);
+            cover.rotation.z=side*.25;
+            const leaf=box(book.x+side*.217,y+1.15,z,.422,.035,.55,paper);
+            leaf.rotation.z=side*.25;
+        }
+        fixtures.push({type:'save-book',id:book.id,x:book.x,y:y+FOOT_OFFSET});
+    }
 
     let liftPlatform;
     let chains;
@@ -235,6 +297,8 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
     const rats = layout.art === 'vestibule' || layout.art === 'laboratory'
         ? buildWalkingRats(THREE, root, own, loader, {
             laneZ, layout: layout.terrain, routes: [[-7.9,-3.1],[4.1,7.5]]
+        }) : layout.art === 'gallery' ? buildWalkingRats(THREE, root, own, loader, {
+            laneZ, layout:layout.terrain, routes:[[-13,-6.1],[4,10.5]]
         }) : null;
     let time = 0;
     let elapsed = 0;
@@ -270,6 +334,8 @@ export function buildDoorIInterior(THREE, scene, { id, layout, laneZ, loader, fi
         update(dt, view) {
             time += dt;
             rats?.update(time,view);
+            foreground?.update(time,view);
+            if (haze) { haze.update(time,view); distant.position.x = THREE.MathUtils.clamp(view.x*.17,-4,4); }
             let nearest = null;
             for (const flame of flames) {
                 const distance = Math.hypot(flame.position.x-view.x, (flame.position.y-view.y+3)*.75);

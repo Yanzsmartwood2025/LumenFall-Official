@@ -1,5 +1,6 @@
 import { buildWalkingRats } from './door-i-rats.js';
 import { buildDoorIRavine } from './door-i-ravine.js';
+import { buildDoorIMist } from './door-i-mist.js';
 import { buildDoorIForeground } from './door-i-foreground.js';
 import { buildDoorIStorm } from './door-i-storm.js';
 import { buildDoorITorches } from './door-i-torches.js';
@@ -281,9 +282,21 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
     const waterLevel = -2.10;
     const waterCenterZ = laneZ + 2.99;
     const storm = buildDoorIStorm(THREE, group, own, { laneZ, waterLevel, compactEffects, onDrip, onThunder });
-    const foreground = buildDoorIForeground(THREE, group, own, {
-        laneZ, chainMap, rootsMap: texture(ART + 'hanging-roots.webp')
+    const rootsMap = texture(ART + 'hanging-roots.webp');
+    const foreground = buildDoorIForeground(THREE, group, own, { laneZ, chainMap, rootsMap });
+    const ravineFrame = buildDoorIForeground(THREE,group,own,{
+        laneZ,chainMap,rootsMap,pieces:[
+            {type:'roots',x:36.9,top:15.4,width:10.5,height:5.9,depth:2.3},
+            {type:'roots',x:54.4,top:15.8,width:10.2,height:5.8,depth:2.2,face:-1}
+        ]
     });
+    const mist = buildDoorIMist(THREE,group,own,[
+        {name:'dungeon-rear',x:2,y:6.3,z:laneZ-8.8,width:64,height:4,strength:.36,speed:.22},
+        {name:'dungeon-canal',x:-1.5,y:-.65,z:laneZ+2.8,width:44,height:2.8,strength:.24,speed:-.29,desktopOnly:true},
+        {name:'ravine-trees',x:49,y:9.8,z:laneZ-9.2,width:48,height:6.8,strength:.49,speed:.35},
+        {name:'ravine-under-deck',x:49,y:groundAt(49)-FOOT_OFFSET-1.42,z:laneZ+1.78,width:32,height:2.65,strength:.34,speed:-.49},
+        {name:'ravine-distant',x:73,y:7.45,z:laneZ-6.3,width:32,height:5.2,strength:.24,speed:.27,desktopOnly:true}
+    ], {compact:compactEffects,reduced:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches});
     const water = own(createDoorIWaterMaterial(THREE, scenery.map));
     const channel = plane(DOOR_I.maxX - DOOR_I.minX, 4.85, water, (DOOR_I.maxX + DOOR_I.minX) / 2, waterLevel, waterCenterZ);
     channel.rotation.x = -Math.PI / 2;
@@ -378,6 +391,8 @@ export function buildDoorIAtmosphere(THREE, scene, { laneZ, fireUrl, loader, com
             const visible = (x, radius, range = mainRange) => Math.abs(x - cameraX) <= range + radius;
             stormLight.value = storm.update(dt, view);
             foreground.update(time, view);
+            ravineFrame.update(time, view);
+            mist.update(time, view, stormLight.value);
             rats.update(time, view);
             ravine.update(dt, view, stormLight.value);
             const rockRange = view.halfWidth(laneZ - 4) + 2;

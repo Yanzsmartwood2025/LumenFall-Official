@@ -173,7 +173,8 @@
     <script type="module" src="assets/js/auth-core.js"></script>
 
     <!-- In-Game Authentication & UI Update Logic -->
-    <script>
+    <script type="module">
+        import { isGuestDoorIPreview, isLocalDoorIPreview } from "./js/levels/door-i-preview.js";
         // Wait for window load to ensure modules are ready
         window.addEventListener('load', () => {
 
@@ -181,9 +182,7 @@
                 const host = window.location.hostname;
                 const params = new URLSearchParams(window.location.search);
                 if (params.get('mode') === 'live') return false;
-                return host === 'localhost'
-                    || host === '127.0.0.1'
-                    || (/^(?:[a-z0-9-]+\.)?lumenfall-puerta-i-pruebas\.pages\.dev$/.test(host) && params.get('guest') === '1');
+                return isLocalDoorIPreview(host) || isGuestDoorIPreview(window.location);
             }
 
             function checkAuth() {
