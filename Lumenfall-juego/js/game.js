@@ -806,6 +806,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (action === 'lever') {
                     if (!doorIFixtures.lever && player.startAction('lever', () => {
                         doorIFixtures.lever = true;
+                        broadcastLeverAt = performance.now();
                         playAudio('puerta', false, 1.2, .45);
                         showDialogue('leverUsed', 1950);
                     })) {
@@ -1663,6 +1664,16 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                    playerBox.top > enemyBox.bottom;
         }
 
+        let broadcastLeverAt = -Infinity;
+        let broadcastSeconds = 0;
+        let broadcastHoldUntil = 0;
+        window.addEventListener('message', event => {
+            if (!isLiveMode || event.origin !== 'https://ajnliq128.vercel.app' || event.source !== window.parent) return;
+            if (event.data?.type === 'LUMENFALL_BROADCAST_HOLD') {
+                broadcastHoldUntil = event.data.hold === true ? performance.now() + 15000 : 0;
+            }
+        });
+
         function animate() {
             if (isPaused && !window.isCinematic) {
                 animationFrameId = null;
@@ -1675,6 +1686,16 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
             });
             const elapsed = clock.getDelta();
             const deltaTime = Math.min(elapsed, 0.05);
+            if (isLiveMode && player && !isPaused && !isTransitioning && !window.isCinematic) {
+                if (performance.now() < broadcastHoldUntil) return;
+                broadcastSeconds += Math.min(elapsed, 0.25);
+                if (broadcastSeconds >= 1 && !document.hidden) {
+                    broadcastSeconds = 0;
+                    const cue = currentLevelId === 'dungeon_1' ? 'pozo'
+                        : currentLevelId === 'room_1' ? (performance.now() - broadcastLeverAt < 12000 ? 'palanca' : 'puerta') : 'pasaje';
+                    window.parent.postMessage({type:'LUMENFALL_BROADCAST_TICK', cue}, 'https://ajnliq128.vercel.app');
+                }
+            }
             if (doorIAtmosphere && !isPaused && !window.isCinematic && audioContext.state === 'running') {
                 if (!audioSources.door_i_wind) playAudio('door_i_wind', true, 1, .18);
                 if (!audioSources.door_i_rain) playAudio('door_i_rain', true, 1, .26);
