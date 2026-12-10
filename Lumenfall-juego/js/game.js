@@ -806,6 +806,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 if (action === 'lever') {
                     if (!doorIFixtures.lever && player.startAction('lever', () => {
                         doorIFixtures.lever = true;
+                        broadcastLeverAt = performance.now();
                         playAudio('puerta', false, 1.2, .45);
                         showDialogue('leverUsed', 1950);
                     })) {
@@ -1663,6 +1664,7 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                    playerBox.top > enemyBox.bottom;
         }
 
+        let broadcastLeverAt = -Infinity;
         let broadcastSeconds = 0;
         let broadcastHoldUntil = 0;
         window.addEventListener('message', event => {
@@ -1689,8 +1691,8 @@ function reportPreviewError(error) { if(!terrainPreview)return; const el=documen
                 broadcastSeconds += Math.min(elapsed, 0.25);
                 if (broadcastSeconds >= 1 && !document.hidden) {
                     broadcastSeconds = 0;
-                    const cue = currentLevelId === 'room_1' ? (doorIFixtures.lever ? 'palanca' : 'pozo')
-                        : currentLevelId === 'door_i_vestibule' ? 'puerta' : 'pasaje';
+                    const cue = currentLevelId === 'dungeon_1' ? 'pozo'
+                        : currentLevelId === 'room_1' ? (performance.now() - broadcastLeverAt < 12000 ? 'palanca' : 'puerta') : 'pasaje';
                     window.parent.postMessage({type:'LUMENFALL_BROADCAST_TICK', cue}, 'https://ajnliq128.vercel.app');
                 }
             }
